@@ -1,125 +1,121 @@
 # DBTerm
 
-DBTerm is a terminal-based user interface (TUI) for interacting with relational databases using Go.
+DBTerm is a terminal SQL client for MySQL, PostgreSQL, and SQLite. Run queries,
+browse results, and review SQL suggestions without leaving the keyboard.
 
-![DBTerm Demo](https://imgur.com/Fvojw3V.gif)
+## Try SQLite
 
-## Features
+Use the [development container](.devcontainer/devcontainer.json) or install
+Rust with rustup. On Linux, install a C compiler, pkg-config, and OpenSSL
+development headers. DBTerm builds SQLite from source.
 
-- **Simple Interface:** Clean and intuitive TUI design for easy navigation.
-- **SQL Querying:** Execute SQL queries directly from the terminal.
-- **Table Visualization:** Display query results in a tabular format for better readability.
-- **Multi-Database Support:** Connect to and manage multiple databases seamlessly.
-
-## Getting Started
-
-### Prerequisites
-
-- Go (version 1.18 or newer)
-- [Your Database System] (e.g., MySQL, PostgreSQL) installed and accessible
-
-### Installation
-
-```bash
-go get -u github.com/kevinliao852/dbterm
+```sh
+cargo run --locked
 ```
 
-### Build
+1. Press **3** for SQLite.
+2. Press **Ctrl+U**, type `:memory:`, and press **Enter**.
+3. Press **N** to skip saving the connection.
+4. Type `SELECT 'Taipei' AS city, 6 * 7 AS answer` and press **Enter**.
 
+The table shows **Taipei** and **42**. DBTerm keeps the same connection until
+you quit. Temporary tables, open transactions, and in-memory databases survive
+between queries.
+
+To build a release binary in the repository root, run `make build` and then
+`./dbterm`. To install it on your path, run `cargo install --locked --path .`.
+
+## Connect to a database
+
+Select an engine with the arrow keys and **Enter**, or press its number.
+Edit the template or press **Ctrl+U** to replace it.
+
+| Key | Engine | Local example |
+| --- | --- | --- |
+| **1** | MySQL | `dbterm:dbterm@tcp(127.0.0.1:3306)/my_db` |
+| **1** | MySQL URL | `mysql://dbterm:dbterm@127.0.0.1:3306/my_db` |
+| **2** | PostgreSQL | `postgres://dbterm:dbterm@127.0.0.1:5432/demo?sslmode=disable` |
+| **3** | SQLite | `./database.db` or `:memory:` |
+
+For local development, start both servers with `docker compose up -d --wait db postgres`.
+The examples use test credentials on loopback. Stop them with `docker compose stop`.
+Set `MYSQL_PORT` or `POSTGRES_PORT` before startup to change the published ports.
+For servers configured with trusted certificates, use `?tls=true` on MySQL
+or `?sslmode=require` on PostgreSQL.
+
+**Save this connection?** defaults to **No**. Press **Y** to remember the
+last template for that engine in `~/.dbterm/config.yaml`. DBTerm removes
+network passwords and resolves local SQLite paths to absolute paths. It skips
+saving unsupported URI options. Use `dbterm --config PATH` for a separate file.
+
+## Keyboard controls
+
+| Keys | Action |
+| --- | --- |
+| **Enter** | Run SQL or request an AI suggestion |
+| **Ctrl+J** | Insert a newline |
+| **Ctrl+U** | Clear the current editor |
+| **Tab** | Switch between SQL and Ask AI |
+| **Page Up**, **Page Down** | Scroll result rows |
+| **Alt+Left**, **Alt+Right** | Scroll result columns |
+| **Alt+Up**, **Alt+Down** | Scroll generated SQL and its explanation |
+| **Ctrl+E** | Run the reviewed suggestion in Ask AI |
+| **Esc** | Return to engine selection while editing a URI, otherwise quit |
+| **Ctrl+C** | Quit from any screen |
+
+DBTerm resizes with your terminal or tmux pane. Below 28 columns or 11 rows,
+it waits for more space before accepting edits or running queries.
+
+Manual SQL can change data. A batch displays the last statement's result.
+The table holds up to 10,000 rows or 8 MiB of cells per result. **Truncated**
+means more data was available. Use a filter or pagination to inspect it.
+
+## Ask AI
+
+Set `OPENAI_API_KEY` before starting DBTerm. Press **Tab**, type a question,
+and press **Enter**. DBTerm sends the SQL dialect, schema, and question to
+the OpenAI Responses API. It excludes result rows and connection credentials.
+Schema definitions can contain sensitive names, defaults, and view definitions.
+
+| Optional setting | Default |
+| --- | --- |
+| `OPENAI_MODEL` | `gpt-5.5` |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` |
+
+Review the preview before pressing **Ctrl+E**. Editing the question clears
+the suggestion. DBTerm accepts one read-only `SELECT`, `WITH`, or `EXPLAIN`
+and checks it against the selected dialect. Finish any manual transaction
+first. The network drivers roll back a read-only transaction after execution.
+SQLite checks the prepared statement's read-only flag.
+
+Use a database account with the minimum permissions you need. SQL parsing
+cannot determine every side effect of a database function.
+
+## Reproduce the checks
+
+With Make and Docker Compose v2 or later, run the same command as CI.
+
+```sh
+make verify-container
 ```
-make build
-```
 
-### Development
+This builds the [pinned Rust image](.devcontainer/Dockerfile), runs rustfmt,
+Clippy, and the Rust tests, then drives the binary in a private tmux session.
+The [terminal replay](scripts/smoke.py) exercises SQLite, resize, query errors,
+saving and reopening a database, and a local Responses API fixture.
+The final two tests use real MySQL and PostgreSQL servers. The verification
+project uses separate containers and random loopback ports. Compose stops
+the services on completion and retains the Cargo cache for subsequent runs.
+The first build needs network access. No API key or existing database is required.
 
-Run the application from source with debug logging enabled:
+| Local command | Purpose |
+| --- | --- |
+| `make dev` | Run with operation names and outcomes in `debug.log` |
+| `make check` | Check formatting, lint, and run tests without external servers |
+| `make verify` | Run those checks and the terminal replay with Python 3 and tmux |
+| `make integration` | Run the database tests with `DBTERM_TEST_MYSQL` and `DBTERM_TEST_POSTGRES` set to test connections |
+| `make clean` | Remove local build outputs |
 
-```
-make dev
-```
-
-Debug output is written to `debug.log`.
-
-### Connection Examples
-
-Select a database with the arrow keys or the `1`, `2`, and `3` shortcuts.
-DBTerm then fills in an editable connection URI template.
-
-MySQL:
-
-```
-# mysql
-
-root:my-secret-pw@tcp(localhost:3306)/my_db
-
-# postgres
-postgres://postgres:postgres@localhost:5432/demo
-```
-
-PostgreSQL:
-
-```
-postgres://user:password@localhost:5432/my_db
-```
-
-SQLite:
-
-```
-./database.db
-```
-
-For an in-memory SQLite database:
-
-```
-:memory:
-```
-
-### tmux
-
-DBTerm responds to tmux pane resizing automatically. For consistent 256-color
-and true-color rendering, use this tmux configuration:
-
-```tmux
-set -g default-terminal "tmux-256color"
-set -as terminal-features ",xterm-256color:RGB"
-```
-
-After changing the configuration, reload it with:
-
-```bash
-tmux source-file ~/.tmux.conf
-```
-
-### Ask AI
-
-After connecting, press `Tab` to switch between the SQL and Ask AI workspaces.
-Ask AI sends the database schema and your question to the OpenAI Responses API;
-it does not send table rows.
-
-Set your API key before starting DBTerm:
-
-```bash
-export OPENAI_API_KEY="your-api-key"
-```
-
-Optional configuration:
-
-```bash
-export OPENAI_MODEL="gpt-5.5"
-export OPENAI_BASE_URL="https://api.openai.com/v1"
-```
-
-In the Ask AI tab:
-
-- `Enter` generates SQL.
-- `Ctrl+J` inserts a newline.
-- `Ctrl+E` executes generated SQL after review.
-
-Generated SQL is restricted to a single read-only `SELECT`, `WITH`, or
-`EXPLAIN` statement.
-
-### Clean Up
-
-```
-make clean
-```
+Rustup reads [rust-toolchain.toml](rust-toolchain.toml). Cargo uses the
+checked-in lockfile. The container pins the Rust image, Debian package
+snapshot, and database image digests.

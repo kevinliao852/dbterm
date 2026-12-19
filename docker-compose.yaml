@@ -1,10 +1,51 @@
-version: "3.8"
 services:
   db:
-    image: mysql:8.0
-    container_name: my_database
+    image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
     environment:
       MYSQL_ROOT_PASSWORD: my-secret-pw
       MYSQL_DATABASE: my_db
+      MYSQL_USER: dbterm
+      MYSQL_PASSWORD: dbterm
     ports:
-      - "3306:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+    healthcheck:
+      test: ["CMD", "mysql", "-h127.0.0.1", "-udbterm", "-pdbterm", "my_db", "-e", "SELECT 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  postgres:
+    image: postgres:17-bookworm@sha256:b05ed042e6779f57c6a9b67eb475035c254a7ac8b6dfb1280491aa5bd83da3b8
+    environment:
+      POSTGRES_USER: dbterm
+      POSTGRES_PASSWORD: dbterm
+      POSTGRES_DB: demo
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "dbterm", "-d", "demo"]
+      interval: 2s
+      timeout: 5s
+      retries: 45
+
+  verify:
+    profiles: [verify]
+    build: .devcontainer
+    depends_on:
+      db:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      CARGO_TARGET_DIR: /target
+      DBTERM_TEST_MYSQL: dbterm:dbterm@tcp(db:3306)/my_db
+      DBTERM_TEST_POSTGRES: postgres://dbterm:dbterm@postgres:5432/demo?sslmode=disable
+    volumes:
+      - .:/workspace:ro
+      - registry:/usr/local/cargo/registry
+      - target:/target
+    command: make verify integration
+
+volumes:
+  registry:
+  target:

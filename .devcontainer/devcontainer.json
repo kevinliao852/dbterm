@@ -1,0 +1,6 @@
+{
+  "name": "DBTerm",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "developer",
+  "postCreateCommand": "cargo build --locked"
+}
