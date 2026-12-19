@@ -1,4 +1,4 @@
-.PHONY: build dev clean check smoke verify integration verify-container
+.PHONY: build dev clean audit check smoke verify integration verify-container
 
 # Let rustup read rust-toolchain.toml even when the shell sets a default.
 unexport RUSTUP_TOOLCHAIN
@@ -15,6 +15,9 @@ clean:
 	cargo clean
 	$(RM) dbterm
 
+audit:
+	cargo audit --deny warnings
+
 check:
 	cargo fmt --all -- --check
 	cargo clippy --locked --all-targets -- -D warnings
@@ -24,7 +27,7 @@ smoke:
 	cargo build --locked
 	python3 scripts/smoke.py "$(TARGET)/debug/dbterm"
 
-verify: check smoke
+verify: audit check smoke
 
 integration:
 	cargo test --locked -- --ignored

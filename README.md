@@ -99,20 +99,27 @@ With Make and Docker Compose v2 or later, run the same command as CI.
 make verify-container
 ```
 
-This builds the [pinned Rust image](.devcontainer/Dockerfile), runs rustfmt,
-Clippy, and the Rust tests, then drives the binary in a private tmux session.
+This builds the [pinned Rust image](.devcontainer/Dockerfile) and checks
+`Cargo.lock` against the current RustSec advisory database. Vulnerabilities
+and warnings both fail the build. It then runs rustfmt, Clippy, the Rust
+tests, and a private tmux session.
 The [terminal replay](scripts/smoke.py) exercises SQLite, resize, query errors,
 saving and reopening a database, and a local Responses API fixture.
 The final two tests use real MySQL and PostgreSQL servers. The verification
 project uses separate containers and random loopback ports. Compose stops
 the services on completion and retains the Cargo cache for subsequent runs.
-The first build needs network access. No API key or existing database is required.
+The audit needs network access on each run. No API key or existing database
+is required.
+
+The container includes cargo-audit. For local verification outside Docker,
+install the same version with `cargo install --locked --version 0.22.2 cargo-audit`.
 
 | Local command | Purpose |
 | --- | --- |
 | `make dev` | Run with operation names and outcomes in `debug.log` |
+| `make audit` | Check the locked dependencies with `cargo audit --deny warnings` |
 | `make check` | Check formatting, lint, and run tests without external servers |
-| `make verify` | Run those checks and the terminal replay with Python 3 and tmux |
+| `make verify` | Run the audit, checks, and terminal replay with Python 3 and tmux |
 | `make integration` | Run the database tests with `DBTERM_TEST_MYSQL` and `DBTERM_TEST_POSTGRES` set to test connections |
 | `make clean` | Remove local build outputs |
 
