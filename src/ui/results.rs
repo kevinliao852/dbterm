@@ -77,7 +77,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, workspace: &Workspa
                 keys.push(("PgUp/Dn", "rows"));
             }
             if end < columns.len() || start > 0 {
-                keys.push(("Alt+←→", "columns"));
+                keys.push(("Alt+←→/hl", "columns"));
             }
             let mut block = block.title(format!(" {status} ").green());
             if area.height >= 4 && !keys.is_empty() {

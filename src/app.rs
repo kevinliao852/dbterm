@@ -242,16 +242,20 @@ impl Workspace {
                     .context("Generate SQL before executing it.")?;
                 return Ok(Some(Request::Reviewed(suggestion.sql.clone())));
             }
-            (Down | Up, KeyModifiers::ALT) => {
+            (Down | Up | Char('j') | Char('k'), KeyModifiers::ALT) => {
                 let limit = ui::preview_limit(size, self);
-                let delta = if key.code == Up { -1 } else { 1 };
+                let delta = if matches!(key.code, Up | Char('k')) {
+                    -1
+                } else {
+                    1
+                };
                 self.preview_scroll = self
                     .preview_scroll
                     .min(limit)
                     .saturating_add_signed(delta)
                     .min(limit);
             }
-            (PageDown | PageUp, _) | (Right | Left, KeyModifiers::ALT) => {
+            (PageDown | PageUp, _) | (Right | Left | Char('h') | Char('l'), KeyModifiers::ALT) => {
                 if let Some(Output::Rows { rows, columns, .. }) = self.output() {
                     let step = ui::page_rows(size, self);
                     match key.code {
@@ -259,7 +263,7 @@ impl Workspace {
                             self.row = (self.row + step).min(rows.len().saturating_sub(step))
                         }
                         PageUp => self.row = self.row.saturating_sub(step),
-                        Right => {
+                        Right | Char('l') => {
                             self.column = (self.column + 1).min(columns.len().saturating_sub(1))
                         }
                         _ => self.column = self.column.saturating_sub(1),
