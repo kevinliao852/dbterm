@@ -34,13 +34,7 @@ pub(super) fn query(db: &Connection, sql: &str, read_only: bool) -> Result<Outpu
             output = Some(Output::Affected(count));
             continue;
         }
-        let mut table = Table::new(
-            statement
-                .column_names()
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        );
+        let mut table = Table::new(statement.column_names().map(str::to_owned).collect());
         let mut rows = statement.query([])?;
         while let Some(row) = rows.next()? {
             table.push((0..row.as_ref().column_count()).map(|i| {

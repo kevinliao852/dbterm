@@ -11,12 +11,12 @@ publish = false
 anyhow = "1"
 crossterm = "0.29"
 futures-util = "0.3"
-mysql = { version = "26", default-features = false, features = ["minimal-rust", "native-tls"] }
+mysql = { version = "28.0.4", default-features = false, features = ["minimal-rust", "native-tls"] }
 native-tls = "0.2"
 postgres-native-tls = "0.5"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm_0_29", "layout-cache"] }
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "json", "native-tls"] }
-rusqlite = { version = "0.40", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sqlparser = { version = "0.62", features = ["visitor"] }
