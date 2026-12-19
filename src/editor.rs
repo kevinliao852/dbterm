@@ -112,16 +112,17 @@ impl Editor {
             }
             _ => {
                 self.cursor = match (key.code, key.modifiers) {
-                    (Left, _) => previous(),
-                    (Right, _) => next(),
+                    (Left, _) | (Char('h'), KeyModifiers::ALT) => previous(),
+                    (Right, _) | (Char('l'), KeyModifiers::ALT) => next(),
                     (Home, _) | (Char('a'), KeyModifiers::CONTROL) => home(),
                     (End, _) | (Char('e'), KeyModifiers::CONTROL) => end(),
-                    (Up | Down, _) => {
+                    (Up | Down, _) | (Char('j') | Char('k'), KeyModifiers::ALT) => {
                         let column = self.text[home()..self.cursor].graphemes(true).count();
-                        let line = if key.code == Up && home() > 0 {
+                        let up = matches!(key.code, Up | Char('k'));
+                        let line = if up && home() > 0 {
                             let prefix = &self.text[..home() - 1];
                             prefix.rfind('\n').map_or(0, |i| i + 1)
-                        } else if key.code == Down && end() < self.text.len() {
+                        } else if !up && end() < self.text.len() {
                             end() + 1
                         } else {
                             return false;
@@ -183,5 +184,18 @@ mod tests {
         assert_eq!(&shown.text()[..shown.cursor()], "mysql://user:•");
         assert!(shown.text().starts_with("mysql://user:•••@host/db?"));
         assert!(!shown.text().contains("secret"));
+    }
+
+    #[test]
+    fn supports_alt_hjkl_motion() {
+        let mut editor = Editor::new("ab\ncd");
+        editor.edit(KeyEvent::new(KeyCode::Char('h'), KeyModifiers::ALT));
+        assert_eq!(editor.cursor(), 4);
+        editor.edit(KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT));
+        assert_eq!(editor.cursor(), 1);
+        editor.edit(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::ALT));
+        assert_eq!(editor.cursor(), 2);
+        editor.edit(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT));
+        assert_eq!(editor.cursor(), 5);
     }
 }

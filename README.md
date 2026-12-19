@@ -57,8 +57,8 @@ saving unsupported URI options. Use `dbterm --config PATH` for a separate file.
 | **Ctrl+U** | Clear the current editor |
 | **Tab** | Switch between SQL and Ask AI |
 | **Page Up**, **Page Down** | Scroll result rows |
-| **Alt+Left**, **Alt+Right** | Scroll result columns |
-| **Alt+Up**, **Alt+Down** | Scroll generated SQL and its explanation |
+| **Alt+Left**, **Alt+Right** or **Alt+H**, **Alt+L** | Scroll result columns |
+| **Alt+Up**, **Alt+Down** or **Alt+K**, **Alt+J** | Scroll generated SQL and its explanation |
 | **Ctrl+E** | Run the reviewed suggestion in Ask AI |
 | **Esc** | Return to engine selection while editing a URI, otherwise quit |
 | **Ctrl+C** | Quit from any screen |

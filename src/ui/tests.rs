@@ -98,7 +98,7 @@ fn last_column_and_schema_disclosure_stay_visible_in_a_narrow_pane() {
     assert!(first.contains("Truncated"));
     assert!(!first.contains("four"));
     app.key(
-        KeyEvent::new(KeyCode::Right, KeyModifiers::ALT),
+        KeyEvent::new(KeyCode::Char('l'), KeyModifiers::ALT),
         Size::new(40, 12),
         Path::new(""),
     );
@@ -144,7 +144,7 @@ fn long_generated_sql_can_be_reviewed_to_the_end_and_resized() {
     assert!(!first.contains("FROM users"));
     for _ in 0..15 {
         app.key(
-            KeyEvent::new(KeyCode::Down, KeyModifiers::ALT),
+            KeyEvent::new(KeyCode::Char('j'), KeyModifiers::ALT),
             Size::new(40, 12),
             Path::new(""),
         );
