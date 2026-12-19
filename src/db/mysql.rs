@@ -1,11 +1,30 @@
-use ::mysql::{AccessMode, Conn, Opts, OptsBuilder, SslOpts, TxOpts, Value, prelude::Queryable};
+use std::{io::ErrorKind, net::ToSocketAddrs};
+
+use ::mysql::{
+    AccessMode, Conn, DriverError, Error, Opts, OptsBuilder, SslOpts, TxOpts, Value,
+    prelude::Queryable,
+};
 use anyhow::{Context, Result, bail, ensure};
 use url::Url;
 
 use super::{CONNECT_TIMEOUT, Output, Table, hex};
 
 pub(super) fn connect(uri: &str) -> Result<Conn> {
-    Ok(Conn::new(options(uri)?)?)
+    let opts = options(uri)?;
+    let result = Conn::new(opts.clone());
+    // mysql stops at the first refused address. Binding selects the other loopback
+    // family without changing the hostname used for TLS certificate verification.
+    if let Err(Error::DriverError(DriverError::CouldNotConnect(Some((.., kind))))) = &result
+        && *kind == ErrorKind::ConnectionRefused
+        && opts.get_ip_or_hostname() == "localhost"
+        && let Some(other) = ("localhost", 0).to_socket_addrs()?.nth(1)
+        && other.ip().is_loopback()
+    {
+        return Ok(Conn::new(
+            OptsBuilder::from_opts(opts).bind_address(Some(other)),
+        )?);
+    }
+    Ok(result?)
 }
 
 fn options(uri: &str) -> Result<Opts> {
@@ -104,6 +123,29 @@ pub(super) fn query(db: &mut impl Queryable, sql: &str) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn localhost_reaches_an_ipv4_only_server() -> Result<()> {
+        use std::{net::TcpListener, thread, time::Duration};
+
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        let port = listener.local_addr()?.port();
+        let uri = format!("user:pass@tcp(localhost:{port})/demo");
+        let client = thread::spawn(move || connect(&uri).is_ok());
+        for _ in 0..200 {
+            if let Ok((stream, _)) = listener.accept() {
+                drop(stream);
+                client.join().unwrap();
+                return Ok(());
+            }
+            if client.is_finished() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        bail!("localhost failed to reach the IPv4 listener")
+    }
 
     #[test]
     fn both_connection_formats_decode_the_same_credentials() -> Result<()> {
