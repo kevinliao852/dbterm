@@ -23,6 +23,10 @@ const ACCENT: Color = Color::Cyan;
 const BORDER: Color = Color::DarkGray;
 const MIN_SIZE: Size = Size::new(28, 11);
 
+fn saturating_u16(value: usize) -> u16 {
+    u16::try_from(value).unwrap_or(u16::MAX)
+}
+
 pub fn too_small(size: Size) -> bool {
     size.width < MIN_SIZE.width || size.height < MIN_SIZE.height
 }
@@ -94,31 +98,7 @@ fn connection_page(frame: &mut Frame, app: &App) {
         Screen::Choose => {
             frame.render_widget("Choose a database".bold(), title);
             frame.render_widget("Select an engine.".dim(), subtitle);
-            for ((i, engine), area) in Engine::ALL.into_iter().enumerate().zip(fields.rows()) {
-                let active = engine == app.engine;
-                let mut line = Line::from(vec![
-                    choice(format!(" {} ", i + 1), active),
-                    if active {
-                        "  › ".fg(ACCENT)
-                    } else {
-                        "    ".into()
-                    },
-                    format!("{:<12}", engine.label()).bold(),
-                ]);
-                if app.saved.contains_key(&engine) {
-                    line.push_span("saved".green());
-                } else if area.width >= 40 {
-                    line.push_span(
-                        if engine == Engine::Sqlite {
-                            "File or memory"
-                        } else {
-                            "Network"
-                        }
-                        .dim(),
-                    );
-                }
-                frame.render_widget(line, area);
-            }
+            engine_choices(frame, fields, app);
             &[
                 ("↑↓", "move"),
                 ("Enter", "select"),
@@ -182,6 +162,32 @@ fn connection_page(frame: &mut Frame, app: &App) {
     frame.render_widget(hints(help.width, actions), help);
 }
 
+fn engine_choices(frame: &mut Frame, fields: Rect, app: &App) {
+    for ((i, engine), area) in Engine::ALL.into_iter().enumerate().zip(fields.rows()) {
+        let active = engine == app.engine;
+        let mut line = Line::from(vec![
+            choice(format!(" {} ", i + 1), active),
+            if active {
+                "  › ".fg(ACCENT)
+            } else {
+                "    ".into()
+            },
+            format!("{:<12}", engine.label()).bold(),
+        ]);
+        if app.saved.contains_key(&engine) {
+            line.push_span("saved".green());
+        } else if area.width >= 40 {
+            let kind = if engine == Engine::Sqlite {
+                "File or memory"
+            } else {
+                "Network"
+            };
+            line.push_span(kind.dim());
+        }
+        frame.render_widget(line, area);
+    }
+}
+
 fn layout(area: Rect, workspace: &Workspace) -> ([Rect; 5], Vec<Line<'_>>) {
     let area = area.inner(Margin::new(1, 0));
     let mut lines = Vec::new();
@@ -199,7 +205,7 @@ fn layout(area: Rect, workspace: &Workspace) -> ([Rect; 5], Vec<Line<'_>>) {
     let review_height = if lines.is_empty() {
         0
     } else {
-        (lines.len() + 2).min((area.height / 3) as usize) as u16
+        saturating_u16(lines.len() + 2).min(area.height / 3)
     };
     let panels = Layout::vertical([
         Length(1),
@@ -219,10 +225,8 @@ pub fn page_rows(size: Size, workspace: &Workspace) -> usize {
 
 pub fn preview_limit(size: Size, workspace: &Workspace) -> u16 {
     let ([_, review, _, _, _], lines) = layout(size.into(), workspace);
-    lines
-        .len()
-        .saturating_sub(review.height.saturating_sub(2) as usize)
-        .min(u16::MAX as usize) as u16
+    let visible = usize::from(review.height.saturating_sub(2));
+    saturating_u16(lines.len().saturating_sub(visible))
 }
 
 fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {

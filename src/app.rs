@@ -82,7 +82,7 @@ impl App {
     }
 
     fn handle(&mut self, key: KeyEvent, size: Size, path: &Path) -> Result<Option<Request>> {
-        use KeyCode::*;
+        use KeyCode::{BackTab, Char, Down, Enter, Esc, Tab, Up};
         match &mut self.screen {
             Screen::Choose => {
                 let engines = Engine::ALL;
@@ -152,7 +152,7 @@ impl App {
         Ok(None)
     }
 
-    pub fn paste(&mut self, text: String) {
+    pub fn paste(&mut self, text: &str) {
         if self.busy.is_some() {
             return;
         }
@@ -242,7 +242,7 @@ impl Workspace {
                     .context("Generate SQL before executing it.")?;
                 return Ok(Some(Request::Reviewed(suggestion.sql.clone())));
             }
-            (Down | Up | Char('j') | Char('k'), KeyModifiers::ALT) => {
+            (Down | Up | Char('j' | 'k'), KeyModifiers::ALT) => {
                 let limit = ui::preview_limit(size, self);
                 let delta = if matches!(key.code, Up | Char('k')) {
                     -1
@@ -255,16 +255,16 @@ impl Workspace {
                     .saturating_add_signed(delta)
                     .min(limit);
             }
-            (PageDown | PageUp, _) | (Right | Left | Char('h') | Char('l'), KeyModifiers::ALT) => {
+            (PageDown | PageUp, _) | (Right | Left | Char('h' | 'l'), KeyModifiers::ALT) => {
                 if let Some(Output::Rows { rows, columns, .. }) = self.output() {
                     let step = ui::page_rows(size, self);
                     match key.code {
                         PageDown => {
-                            self.row = (self.row + step).min(rows.len().saturating_sub(step))
+                            self.row = (self.row + step).min(rows.len().saturating_sub(step));
                         }
                         PageUp => self.row = self.row.saturating_sub(step),
                         Right | Char('l') => {
-                            self.column = (self.column + 1).min(columns.len().saturating_sub(1))
+                            self.column = (self.column + 1).min(columns.len().saturating_sub(1));
                         }
                         _ => self.column = self.column.saturating_sub(1),
                     }

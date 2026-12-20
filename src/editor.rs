@@ -83,7 +83,7 @@ impl Editor {
     }
 
     pub fn edit(&mut self, key: KeyEvent) -> bool {
-        use KeyCode::*;
+        use KeyCode::{Backspace, Char, Delete, Down, End, Home, Left, Right, Up};
         let before = &self.text[..self.cursor];
         let after = &self.text[self.cursor..];
         let previous = || {
@@ -116,7 +116,7 @@ impl Editor {
                     (Right, _) | (Char('l'), KeyModifiers::ALT) => next(),
                     (Home, _) | (Char('a'), KeyModifiers::CONTROL) => home(),
                     (End, _) | (Char('e'), KeyModifiers::CONTROL) => end(),
-                    (Up | Down, _) | (Char('j') | Char('k'), KeyModifiers::ALT) => {
+                    (Up | Down, _) | (Char('j' | 'k'), KeyModifiers::ALT) => {
                         let column = self.text[home()..self.cursor].graphemes(true).count();
                         let up = matches!(key.code, Up | Char('k'));
                         let line = if up && home() > 0 {

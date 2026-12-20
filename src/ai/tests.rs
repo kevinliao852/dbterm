@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::thread;
 
-fn request_suggestion(status: &'static str, body: serde_json::Value) -> Result<Suggestion> {
+fn request_suggestion(status: &'static str, body: &serde_json::Value) -> Result<Suggestion> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let client = Client {
         base_url: format!("http://{}/v1/", listener.local_addr().unwrap()),
@@ -66,7 +66,7 @@ fn sends_schema_and_question_for_a_structured_suggestion() {
             }]}
         ]
     });
-    let suggestion = request_suggestion("200 OK", response).unwrap();
+    let suggestion = request_suggestion("200 OK", &response).unwrap();
     assert_eq!(suggestion.sql, "SELECT COUNT(*) FROM users");
     assert_eq!(suggestion.explanation, "Counts users.");
 }
@@ -74,7 +74,7 @@ fn sends_schema_and_question_for_a_structured_suggestion() {
 #[test]
 fn reports_api_errors_without_echoing_the_key() {
     let response = json!({"error": {"message": "Expired token local-key"}});
-    let error = request_suggestion("401 Unauthorized", response)
+    let error = request_suggestion("401 Unauthorized", &response)
         .unwrap_err()
         .to_string();
     assert!(error.contains("401"));
@@ -145,6 +145,6 @@ fn refuses_unusable_model_replies() {
         json!([{"type":"output_text","text":r#"{"sql":" ","explanation":"Empty"}"#}]),
     ] {
         let response = json!({"output": [{"content": content}]});
-        assert!(request_suggestion("200 OK", response).is_err());
+        assert!(request_suggestion("200 OK", &response).is_err());
     }
 }
