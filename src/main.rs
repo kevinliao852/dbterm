@@ -111,7 +111,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, path: &Path, mut log: Option<Fil
                         .map_err(|_| anyhow::anyhow!("Database worker stopped"))?;
                 }
             }
-            Event::Paste(text) if !ui::too_small(terminal.size()?) => app.paste(text),
+            Event::Paste(text) if !ui::too_small(terminal.size()?) => app.paste(&text),
             Event::Resize(..) => {}
             _ => continue,
         }

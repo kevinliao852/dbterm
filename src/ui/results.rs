@@ -1,3 +1,5 @@
+use std::fmt::Write;
+
 use ratatui::{
     Frame,
     layout::{Constraint::Length, Rect},
@@ -8,7 +10,7 @@ use ratatui::{
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use super::{ACCENT, BORDER, hints, panel};
+use super::{ACCENT, BORDER, hints, panel, saturating_u16};
 use crate::{
     app::{App, Tab, Workspace},
     model::Output,
@@ -70,7 +72,7 @@ pub(super) fn draw(frame: &mut Frame, area: Rect, app: &App, workspace: &Workspa
                 status = format!("Truncated · {status}");
             }
             if top > 0 {
-                status.push_str(&format!("  {}–{}", top + 1, bottom));
+                write!(status, "  {}–{bottom}", top + 1).unwrap();
             }
             let mut keys = Vec::new();
             if bottom < rows.len() || top > 0 {
@@ -102,23 +104,20 @@ fn table(
     range: std::ops::Range<usize>,
     width: u16,
 ) -> Table<'static> {
+    let width = usize::from(width);
     let gap = 2;
     let mut widths = vec![4; range.len()];
     for row in std::iter::once(columns).chain(rows.iter().map(Vec::as_slice)) {
         for (s, w) in row[range.clone()].iter().zip(&mut widths) {
-            let n = s
-                .graphemes(true)
-                .take(width as usize)
-                .map(str::width)
-                .sum::<usize>();
-            *w = (*w).max(n.min(width as usize) as u16);
+            let n = s.graphemes(true).take(width).map(str::width).sum::<usize>();
+            *w = (*w).max(n.min(width));
         }
     }
     let mut narrowest_first: Vec<_> = (0..widths.len()).collect();
     narrowest_first.sort_by_key(|&i| widths[i]);
-    let mut available = width - gap * (widths.len() - 1) as u16;
+    let mut available = width - usize::from(gap) * (widths.len() - 1);
     for (n, i) in narrowest_first.into_iter().enumerate() {
-        widths[i] = widths[i].min(available / (widths.len() - n) as u16);
+        widths[i] = widths[i].min(available / (widths.len() - n));
         available -= widths[i];
     }
     let render = |row: &[String]| {
@@ -127,7 +126,7 @@ fn table(
     };
     let header = render(columns).bold().fg(ACCENT);
     let data = rows.iter().map(|row| render(row));
-    Table::new(data, widths.iter().copied().map(Length))
+    Table::new(data, widths.iter().map(|&w| Length(saturating_u16(w))))
         .column_spacing(gap)
         .header(header)
 }
@@ -140,7 +139,7 @@ fn row_count(n: u64) -> String {
     }
 }
 
-fn cell(value: &str, width: u16) -> String {
+fn cell(value: &str, width: usize) -> String {
     let mut visible = String::new();
     let mut used = 0;
     let mut last = 0;
@@ -151,8 +150,8 @@ fn cell(value: &str, width: u16) -> String {
             _ => g,
         };
         let cells = g.width();
-        if used + cells > width as usize {
-            if used == width as usize {
+        if used + cells > width {
+            if used == width {
                 visible.truncate(last);
             }
             visible.push('…');

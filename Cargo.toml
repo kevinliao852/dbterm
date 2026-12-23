@@ -7,6 +7,9 @@ description = "A terminal workspace for MySQL, PostgreSQL, and SQLite"
 repository = "https://github.com/kevinliao852/dbterm"
 publish = false
 
+[lints.clippy]
+pedantic = "deny"
+
 [dependencies]
 anyhow = "1"
 crossterm = "0.29"

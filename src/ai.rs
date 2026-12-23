@@ -134,14 +134,14 @@ impl Response {
         for content in self.output.into_iter().flat_map(|item| item.content) {
             match content {
                 Content::OutputText { text } => {
-                    let mut suggestion: Suggestion =
+                    let suggestion: Suggestion =
                         serde_json::from_str(&text).context("Invalid SQL suggestion")?;
-                    suggestion.sql = suggestion.sql.trim().to_owned();
-                    ensure!(
-                        !suggestion.sql.is_empty(),
-                        "Model returned an empty SQL query"
-                    );
-                    return Ok(suggestion);
+                    let sql = suggestion.sql.trim();
+                    ensure!(!sql.is_empty(), "Model returned an empty SQL query");
+                    return Ok(Suggestion {
+                        sql: sql.to_owned(),
+                        ..suggestion
+                    });
                 }
                 Content::Refusal { refusal } => bail!("{refusal}"),
                 Content::Other => {}

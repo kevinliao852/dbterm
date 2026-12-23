@@ -17,14 +17,15 @@ fn verify_session(db: &mut Session, create: &str) -> Result<()> {
     db.query(create)?;
     let Output::Rows {
         columns,
-        rows: empty,
+        rows: initial_rows,
         ..
     } = db.query("SELECT id, name FROM dbterm_test")?
     else {
         panic!("empty tables still have columns")
     };
+    let no_rows: [Vec<String>; 0] = [];
     assert_eq!(columns, ["id", "name"]);
-    assert!(empty.is_empty());
+    assert_eq!(initial_rows, no_rows);
 
     db.query("BEGIN")?;
     let insert = "INSERT INTO dbterm_test VALUES (1, 'Ada'), (2, NULL)";
@@ -33,7 +34,7 @@ fn verify_session(db: &mut Session, create: &str) -> Result<()> {
     let select = "SELECT id, name FROM dbterm_test ORDER BY id";
     assert_eq!(rows(db.query(select)?), [["1", "Ada"], ["2", "NULL"]]);
     db.query("ROLLBACK")?;
-    assert!(rows(db.query(select)?).is_empty());
+    assert_eq!(rows(db.query(select)?), no_rows);
 
     assert!(db.query("SELECT * FROM dbterm_missing_table").is_err());
     db.query(insert)?;

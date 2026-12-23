@@ -3,7 +3,7 @@ use std::path::Path;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{Terminal, backend::TestBackend, layout::Size};
 
-use super::draw;
+use super::{draw, saturating_u16};
 use crate::{
     app::{App, Screen, Tab, Workspace},
     editor::Editor,
@@ -29,6 +29,14 @@ fn workspace(w: Workspace) -> App {
         screen: Screen::Workspace(Box::new(w)),
         ..App::default()
     }
+}
+
+#[test]
+fn terminal_dimensions_saturate_at_u16_max() {
+    let limit = usize::from(u16::MAX);
+    assert_eq!(saturating_u16(limit - 1), u16::MAX - 1);
+    assert_eq!(saturating_u16(limit), u16::MAX);
+    assert_eq!(saturating_u16(limit + 1), u16::MAX);
 }
 
 #[test]
