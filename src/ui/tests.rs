@@ -1,13 +1,19 @@
 use std::path::Path;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::{Terminal, backend::TestBackend, layout::Size};
+use ratatui::{
+    Terminal,
+    backend::TestBackend,
+    layout::Size,
+    style::{Color, Modifier},
+};
 
 use super::{draw, saturating_u16};
 use crate::{
     app::{App, Screen, Tab, Workspace},
     editor::Editor,
     model::{Engine, Output, Suggestion},
+    worker::Request,
 };
 
 fn render(app: &App, width: u16, height: u16) -> (String, TestBackend) {
@@ -29,6 +35,119 @@ fn workspace(w: Workspace) -> App {
         screen: Screen::Workspace(Box::new(w)),
         ..App::default()
     }
+}
+
+fn press(app: &mut App, code: KeyCode) -> Option<Request> {
+    app.key(code.into(), Size::new(28, 11), Path::new(""))
+}
+
+fn submit_sql(app: &mut App) -> String {
+    let Some(Request::Sql(sql)) = press(app, KeyCode::Enter) else {
+        panic!("Enter should submit SQL");
+    };
+    sql
+}
+
+#[test]
+fn complete_a_keyword_after_visiting_ask_ai() {
+    let mut app = workspace(Workspace::default());
+    let (empty, _) = render(&app, 28, 11);
+    assert!(empty.contains("SELECT 1") && empty.contains("SEL + Tab"));
+    for c in "sEl".chars() {
+        press(&mut app, KeyCode::Char(c));
+    }
+    let (hint, screen) = render(&app, 28, 11);
+    assert!(hint.contains("sElECT"), "{hint}");
+    assert!(
+        hint.contains("Tab completes SELECT") && hint.contains("Shift+Tab"),
+        "{hint}"
+    );
+    let cell = &screen.buffer()[screen.cursor_position()];
+    assert_eq!(cell.symbol(), "E");
+    if crossterm::style::Colored::ansi_color_disabled() {
+        assert_eq!(cell.fg, Color::Reset);
+    } else {
+        assert_eq!(cell.fg, Color::LightCyan);
+    }
+    assert!(cell.modifier.contains(Modifier::ITALIC));
+    assert!(!cell.modifier.contains(Modifier::DIM));
+    press(&mut app, KeyCode::BackTab);
+    app.paste("FR");
+    let (ai, _) = render(&app, 28, 11);
+    assert!(ai.contains("Question") && !ai.contains("FROM"));
+    press(&mut app, KeyCode::Tab);
+    assert!(press(&mut app, KeyCode::Tab).is_none());
+    app.paste(" 6 * 7 AS answer");
+    assert_eq!(submit_sql(&mut app), "SELECT 6 * 7 AS answer");
+}
+
+#[test]
+fn enter_ignores_a_suggestion_that_only_fits_on_the_border() {
+    let mut app = workspace(Workspace::default());
+    let sql = "SELECT 12345678901 fr";
+    app.paste(sql);
+    for height in [11, 24] {
+        let (view, _) = render(&app, 28, height);
+        assert!(
+            view.contains(sql) && view.contains("Tab completes FROM"),
+            "{view}"
+        );
+    }
+    assert_eq!(submit_sql(&mut app), sql);
+}
+
+#[test]
+fn tab_uppercases_only_the_completed_keyword() {
+    for (input, expected) in [
+        ("-- note\nsel", "-- note\nSELECT"),
+        ("select '台北'\tFr", "select '台北'\tFROM"),
+        ("/* note */ wh", "/* note */ WHERE"),
+        ("JO", "JOIN"),
+        ("ORD", "ORDER"),
+        ("GRO", "GROUP"),
+        ("INS", "INSERT"),
+    ] {
+        let mut app = workspace(Workspace::default());
+        app.paste(&format!("{input} 名"));
+        press(&mut app, KeyCode::Left);
+        press(&mut app, KeyCode::Left);
+        press(&mut app, KeyCode::Tab);
+        app.paste(" t AS");
+        assert_eq!(submit_sql(&mut app), format!("{expected} t AS 名"));
+    }
+}
+
+#[test]
+fn tab_switches_when_the_cursor_is_outside_a_keyword_prefix() {
+    for (engine, input) in [
+        (Engine::Sqlite, "s"),
+        (Engine::Sqlite, "SELECT"),
+        (Engine::Sqlite, "OR"),
+        (Engine::Sqlite, "name_sel"),
+        (Engine::Sqlite, "台sel"),
+        (Engine::Sqlite, "t.sel"),
+        (Engine::Sqlite, "t. /* note */ sel"),
+        (Engine::Sqlite, "[my sel"),
+        (Engine::Sqlite, "SELECT 'it''s sel"),
+        (Engine::Postgres, "\"my sel"),
+        (Engine::Postgres, "$tag$my sel"),
+        (Engine::Postgres, "/* first\nsel"),
+        (Engine::MySql, "`my sel"),
+        (Engine::MySql, "# sel"),
+        (Engine::MySql, "-- sel"),
+    ] {
+        let mut app = workspace(Workspace::default());
+        app.engine = engine;
+        app.paste(input);
+        press(&mut app, KeyCode::Tab);
+        assert!(render(&app, 28, 11).0.contains("Question"), "{input}");
+    }
+
+    let mut app = workspace(Workspace::default());
+    app.paste("SELECT");
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Tab);
+    assert!(render(&app, 28, 11).0.contains("Question"));
 }
 
 #[test]

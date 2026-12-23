@@ -78,8 +78,13 @@ impl Editor {
     }
 
     pub fn insert(&mut self, text: &str) {
-        self.text.insert_str(self.cursor, text);
-        self.cursor += text.len();
+        self.replace_prefix(0, text);
+    }
+
+    pub fn replace_prefix(&mut self, bytes: usize, text: &str) {
+        let start = self.cursor - bytes;
+        self.text.replace_range(start..self.cursor, text);
+        self.cursor = start + text.len();
     }
 
     pub fn edit(&mut self, key: KeyEvent) -> bool {

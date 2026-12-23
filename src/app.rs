@@ -1,3 +1,7 @@
+mod completion;
+
+pub use completion::Completion;
+
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
@@ -143,6 +147,15 @@ impl App {
                 self.screen = Screen::Workspace(Box::default());
             }
             Screen::Workspace(workspace) => {
+                if key.code == Tab
+                    && key.modifiers.is_empty()
+                    && let Some(completion) = workspace.completion(self.engine)
+                {
+                    workspace
+                        .sql
+                        .replace_prefix(completion.prefix_len, completion.keyword);
+                    return Ok(None);
+                }
                 if matches!(key.code, Tab | BackTab) {
                     self.error = None;
                 }

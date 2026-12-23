@@ -3,7 +3,6 @@ use std::ops::ControlFlow;
 use anyhow::{Context, Result, bail, ensure};
 use sqlparser::{
     ast::{BinaryOperator, Expr, Query, Select, Statement, Visit, Visitor},
-    dialect::{Dialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect},
     keywords::Keyword,
     parser::Parser,
     tokenizer::Token,
@@ -12,16 +11,11 @@ use sqlparser::{
 use crate::model::Engine;
 
 pub fn validate(engine: Engine, sql: &str) -> Result<()> {
-    let dialect: &dyn Dialect = match engine {
-        Engine::MySql => &MySqlDialect {},
-        Engine::Postgres => &PostgreSqlDialect {},
-        Engine::Sqlite => &SQLiteDialect {},
-    };
     ensure!(
         !sql.contains("/*!") && !sql.contains("/*M!") && !sql.contains("/*m!"),
         "Generated SQL blocked. Executable comments are not allowed."
     );
-    let mut parser = Parser::new(dialect)
+    let mut parser = Parser::new(engine.parser_dialect())
         .try_with_sql(sql)
         .context("Cannot parse generated SQL")?;
     ensure!(

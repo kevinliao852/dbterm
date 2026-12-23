@@ -15,13 +15,21 @@ use ratatui::{
 };
 
 use crate::{
-    app::{App, Screen, Tab, Workspace},
+    app::{App, Completion, Screen, Tab, Workspace},
     model::Engine,
 };
 
 const ACCENT: Color = Color::Cyan;
 const BORDER: Color = Color::DarkGray;
 const MIN_SIZE: Size = Size::new(28, 11);
+
+fn completion_color() -> Color {
+    if crossterm::style::Colored::ansi_color_disabled_memoized() {
+        Color::Reset
+    } else {
+        Color::LightCyan
+    }
+}
 
 fn saturating_u16(value: usize) -> u16 {
     u16::try_from(value).unwrap_or(u16::MAX)
@@ -117,7 +125,13 @@ fn connection_page(frame: &mut Frame, app: &App) {
             let block = panel(" Connection URI ".bold().into(), ACCENT);
             let input = block.inner(fields);
             frame.render_widget(block, fields);
-            text::editor(frame, input, &editor.masked(app.engine), "Enter a URI…");
+            text::editor(
+                frame,
+                input,
+                &editor.masked(app.engine),
+                "Enter a URI…",
+                None,
+            );
             &[("Enter", "connect"), ("Ctrl+U", "clear"), ("Esc", "back")]
         }
         Screen::Confirm { save, template } => {
@@ -232,6 +246,7 @@ pub fn preview_limit(size: Size, workspace: &Workspace) -> u16 {
 fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
     let ([tabs, review, table, input, help], lines) = layout(frame.area(), workspace);
     let ai = workspace.tab == Tab::Ai;
+    let completion = workspace.completion(app.engine);
 
     let mut title = Line::default();
     if tabs.width >= 54 {
@@ -240,7 +255,12 @@ fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
     title.push_span(choice(" SQL ", !ai));
     title.push_span(" ");
     title.push_span(choice(" Ask AI ", ai));
-    title.push_span("  Tab switch".dim());
+    let switch = match &completion {
+        None => "  Tab switch",
+        Some(_) if tabs.width < 32 => " Shift+Tab ↔",
+        Some(_) => "  Shift+Tab switch",
+    };
+    title.push_span(switch.dim());
     if tabs.width as usize >= title.width() + app.engine.label().len() + 4 {
         frame.render_widget(
             Line::from(vec!["● ".green(), app.engine.label().into()]).right_aligned(),
@@ -274,7 +294,7 @@ fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
             "Ask a question about your data…",
         )
     } else {
-        (" SQL composer ", &workspace.sql, "Write a SQL query…")
+        (" SQL composer ", &workspace.sql, "Try SELECT 1")
     };
     let mut block = panel(label.bold().into(), ACCENT);
     if ai {
@@ -284,10 +304,23 @@ fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
             " Sends schema + question "
         };
         block = block.title_bottom(Line::from(disclosure).right_aligned().dim());
+    } else if let Some(completion) = &completion {
+        let hint = Line::from(vec![
+            " Tab ".fg(completion_color()).bold(),
+            format!("completes {} ", completion.keyword).into(),
+        ]);
+        block = block.title_bottom(hint.right_aligned());
+    } else if editor.text().is_empty() {
+        block = block.title_bottom(
+            Line::from(" SEL + Tab → SELECT ")
+                .right_aligned()
+                .fg(completion_color()),
+        );
     }
     let field = block.inner(input);
     frame.render_widget(block, input);
-    text::editor(frame, field, editor, placeholder);
+    let suffix = completion.as_ref().map(Completion::suffix);
+    text::editor(frame, field, editor, placeholder, suffix);
 
     let mut keys = vec![("Enter", if ai { "generate" } else { "run" })];
     if !review.is_empty() {
