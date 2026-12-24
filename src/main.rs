@@ -104,7 +104,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, path: &Path, mut log: Option<Fil
             Event::Key(key) => {
                 if (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
                     || (key.code == KeyCode::Esc
-                        && app.help_scroll.is_none()
+                        && app.help.is_none()
                         && (!matches!(app.screen, Screen::Connect(_)) || app.busy.is_some()))
                 {
                     return Ok(());

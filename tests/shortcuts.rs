@@ -36,15 +36,19 @@ impl Terminal {
     }
 
     fn wait_for(&self, expected: &[&str]) -> String {
+        self.wait_for_output(&["capture-pane", "-p"], expected)
+    }
+
+    fn wait_for_output(&self, args: &[&str], expected: &[&str]) -> String {
         let deadline = Instant::now() + Duration::from_secs(8);
         loop {
-            let pane = self.tmux(&["capture-pane", "-p"]);
-            if expected.iter().all(|s| pane.contains(s)) {
-                return pane;
+            let output = self.tmux(args);
+            if expected.iter().all(|s| output.contains(s)) {
+                return output;
             }
             assert!(
                 Instant::now() < deadline,
-                "Missing {expected:?} in:\n{pane}"
+                "Missing {expected:?} in:\n{output}"
             );
             thread::sleep(Duration::from_millis(20));
         }
@@ -96,6 +100,26 @@ fn terminal_shortcuts() {
     term.wait_for(&["Keyboard shortcuts", "Ctrl+W", "Ctrl+C"]);
     term.tmux(&["send-keys", "Enter", "x", "Escape"]);
     assert_eq!(term.wait_for(&["1 row", "SELECT 42"]), result);
+
+    term.tmux(&["resize-window", "-x", "56", "-y", "12"]);
+    term.tmux(&["send-keys", "F1"]);
+    let first = term.wait_for(&["Keyboard shortcuts", "Edit text", "Ctrl+W"]);
+    let cursor = [
+        "display-message",
+        "-p",
+        "cursor=(#{cursor_x},#{cursor_y}), visible=#{cursor_flag}",
+    ];
+    for (key, position) in [("l", "3,1"), ("j", "3,2"), ("h", "2,2"), ("k", "2,1")] {
+        term.tmux(&["send-keys", key]);
+        term.wait_for_output(&cursor, &[&format!("cursor=({position}), visible=1")]);
+    }
+    term.tmux(&["send-keys", "G"]);
+    term.wait_for(&["Quit from any screen"]);
+    term.tmux(&["send-keys", "g", "g"]);
+    assert_eq!(term.wait_for(&["Edit text"]), first);
+    term.tmux(&["send-keys", "q"]);
+    term.wait_for(&["SQL composer", "SELECT 42"]);
+    println!("F1: l j h k moved the cursor, G and gg jumped, q restored SELECT 42");
 }
 
 fn check_bindings(term: &Terminal) {
