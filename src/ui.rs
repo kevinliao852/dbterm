@@ -47,8 +47,8 @@ pub fn draw(frame: &mut Frame, app: &App) {
         frame.render_widget(Paragraph::new(message).centered(), area);
         return;
     }
-    if let Some(offset) = app.help_scroll {
-        return help::draw(frame, offset);
+    if let Some(help) = app.help {
+        return help::draw(frame, help);
     }
     match &app.screen {
         Screen::Workspace(workspace) => workspace_page(frame, app, workspace),

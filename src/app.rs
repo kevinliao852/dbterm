@@ -19,7 +19,7 @@ use crate::{
 pub struct App {
     pub engine: Engine,
     pub screen: Screen,
-    pub help_scroll: Option<usize>,
+    pub help: Option<ui::help::Help>,
     pub busy: Option<&'static str>,
     pub error: Option<String>,
     pub saved: Connections,
@@ -60,7 +60,7 @@ impl Default for App {
         Self {
             engine: Engine::ALL[0],
             screen: Screen::Choose,
-            help_scroll: None,
+            help: None,
             busy: None,
             error: None,
             saved: Connections::new(),
@@ -70,24 +70,12 @@ impl Default for App {
 
 impl App {
     pub fn key(&mut self, key: KeyEvent, size: Size, path: &Path) -> Option<Request> {
-        if key.code == KeyCode::F(1) {
-            self.help_scroll = self.help_scroll.is_none().then_some(0);
+        if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            self.help = self.help.is_none().then(ui::help::Help::default);
             return None;
         }
-        if let Some(offset) = self.help_scroll {
-            let limit = ui::help::limit(size);
-            let offset = offset.min(limit);
-            let page = usize::from(size.height.saturating_sub(3));
-            self.help_scroll = match key.code {
-                KeyCode::Esc => None,
-                KeyCode::Up => Some(offset.saturating_sub(1)),
-                KeyCode::Down => Some((offset + 1).min(limit)),
-                KeyCode::PageUp => Some(offset.saturating_sub(page)),
-                KeyCode::PageDown => Some((offset + page).min(limit)),
-                KeyCode::Home => Some(0),
-                KeyCode::End => Some(limit),
-                _ => Some(offset),
-            };
+        if let Some(help) = self.help {
+            self.help = help.key(key, size);
             return None;
         }
         if self.busy.is_some() {
@@ -188,7 +176,7 @@ impl App {
     }
 
     pub fn paste(&mut self, text: &str) {
-        if self.busy.is_some() || self.help_scroll.is_some() {
+        if self.busy.is_some() || self.help.is_some() {
             return;
         }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");
