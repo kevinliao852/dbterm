@@ -1,0 +1,11 @@
+customer_id,full_name,city,joined_on,referral_source
+1001,Amara Jackson,Portland,2024-02-08,storefront
+1002,Drew Martin,Seattle,2024-04-22,
+1003,Lía Torres,Hillsboro,2024-05-19,book_club
+1004,Ashwin Bose,Hillsboro,2024-07-29,book_club
+1005,Kai Chen,Portland,2024-10-02,friend
+1006,Anika Chandra,Portland,2023-05-20,storefront
+1007,Amin Abdi,Gresham,2024-06-08,book_club
+1008,Min Liu,San Francisco,2025-08-02,friend
+1009,Mae Miller,Portland,2025-07-17,storefront
+1010,Jade James,Boise,2023-01-14,newsletter

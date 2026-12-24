@@ -1,0 +1,10 @@
+station_id,name,district,capacity,latitude,longitude,opened_on
+101,"Taipei Main Station, M2",Zhongzheng,64,25.0466,121.5175,2020-10-17
+102,台大醫院站,Zhongzheng,32,25.0413,121.5163,2020-12-09
+103,Liberty Square,Zhongzheng,48,25.0367,121.5190,2021-02-21
+201,"Daan Forest Park, Gate 5",Daan,46,25.0335,121.5357,2020-05-18
+202,台灣大學正門,Daan,72,25.0174,121.5339,2020-05-18
+203,Shida Night Market,Daan,25,25.0243,121.5289,2021-07-20
+301,"Taipei 101, Exit 4",Xinyi,55,25.0331,121.5634,2020-11-15
+302,象山站,Xinyi,29,25.0329,121.5698,2021-10-21
+303,Taipei City Hall,Xinyi,60,25.0411,121.5651,2020-12-14
