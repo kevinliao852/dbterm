@@ -1,6 +1,8 @@
 mod completion;
+pub mod import;
 
 pub use completion::Completion;
+use import::{Overlay, Selection};
 
 use std::path::Path;
 
@@ -37,6 +39,7 @@ pub enum Screen {
 
 #[derive(Default)]
 pub struct Workspace {
+    pub overlay: Option<Overlay>,
     pub tab: Tab,
     pub sql: Editor,
     pub question: Editor,
@@ -68,10 +71,26 @@ impl Default for App {
     }
 }
 
+fn edit_line(editor: &mut Editor, key: KeyEvent) {
+    if !(key.code == KeyCode::Char('j') && key.modifiers == KeyModifiers::CONTROL) {
+        editor.edit(key);
+    }
+}
+
 impl App {
+    pub fn esc_quits(&self) -> bool {
+        self.help.is_none()
+            && match &self.screen {
+                Screen::Connect(_) => self.busy.is_some(),
+                Screen::Workspace(w) => w.overlay.is_none(),
+                _ => true,
+            }
+    }
+
     pub fn key(&mut self, key: KeyEvent, size: Size, path: &Path) -> Option<Request> {
         if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
-            self.help = self.help.is_none().then(ui::help::Help::default);
+            let importing = matches!(&self.screen, Screen::Workspace(w) if w.overlay.is_some());
+            self.help = self.help.is_none().then(|| ui::help::Help::new(importing));
             return None;
         }
         if let Some(help) = self.help {
@@ -129,10 +148,7 @@ impl App {
                         ensure!(!uri.is_empty(), "Enter a database URI.");
                         return Ok(Some(Request::Connect(self.engine, uri.to_owned())));
                     }
-                    Char('j') if key.modifiers == KeyModifiers::CONTROL => {}
-                    _ => {
-                        editor.edit(key);
-                    }
+                    _ => edit_line(editor, key),
                 }
             }
             Screen::Confirm { save, template } => {
@@ -157,6 +173,15 @@ impl App {
                 self.screen = Screen::Workspace(Box::default());
             }
             Screen::Workspace(workspace) => {
+                if workspace.overlay.is_some() {
+                    self.error = None;
+                    return workspace.import_key(key, size);
+                }
+                if key.code == KeyCode::F(2) && key.modifiers.is_empty() {
+                    self.error = None;
+                    workspace.overlay = Some(Overlay::Sources(Selection::default()));
+                    return Ok(None);
+                }
                 if key.code == Tab
                     && key.modifiers.is_empty()
                     && let Some(completion) = workspace.completion(self.engine)
@@ -186,6 +211,10 @@ impl App {
             .collect();
         match &mut self.screen {
             Screen::Connect(editor) => editor.insert(&text.replace('\n', "")),
+            Screen::Workspace(w) if w.overlay.is_some() => {
+                self.error = None;
+                w.overlay.as_mut().unwrap().paste(&text);
+            }
             Screen::Workspace(w) if w.tab == Tab::Sql => w.sql.insert(&text),
             Screen::Workspace(w) => {
                 w.question.insert(&text);
@@ -205,6 +234,8 @@ impl App {
                     template: config::template(self.engine, editor.text().trim()),
                 };
             }
+            (Screen::Workspace(w), Ok(Reply::Preview(source, plan))) => w.preview(source, plan),
+            (Screen::Workspace(w), Ok(Reply::Imported)) => w.imported(self.engine),
             (Screen::Workspace(w), Ok(Reply::Output(output))) => {
                 match w.tab {
                     Tab::Sql => w.sql_output = Some(output),

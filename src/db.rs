@@ -1,3 +1,4 @@
+mod import;
 mod mysql;
 mod postgres;
 mod sqlite;
@@ -6,8 +7,12 @@ mod tests;
 
 use std::{fmt::Write, time::Duration};
 
-use crate::model::{Engine, Output};
+use crate::{
+    import::Plan,
+    model::{Engine, Output},
+};
 use anyhow::{Result, ensure};
+pub use import::quote;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const ROW_LIMIT: usize = 10_000;
@@ -34,6 +39,15 @@ impl Session {
             Self::Sqlite(db) => sqlite::query(db, sql, false),
             Self::MySql(db) => mysql::query(db, sql),
             Self::Postgres(db) => db.query(sql),
+        }
+    }
+
+    pub fn import(&mut self, plan: &Plan) -> Result<()> {
+        plan.validate()?;
+        match self {
+            Self::Sqlite(db) => sqlite::import(db, plan),
+            Self::MySql(db) => mysql::import(db, plan),
+            Self::Postgres(db) => db.import(plan),
         }
     }
 

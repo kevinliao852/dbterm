@@ -5,10 +5,13 @@ use anyhow::{Context, Result};
 use crate::{
     ai,
     db::Session,
+    import::{Plan, Source},
     model::{Engine, Output, Suggestion},
 };
 
 pub enum Request {
+    Preview(Source),
+    Import(Plan),
     Connect(Engine, String),
     Sql(String),
     Ask(String),
@@ -18,6 +21,8 @@ pub enum Request {
 impl Request {
     pub fn status(&self) -> &'static str {
         match self {
+            Self::Preview(_) => "Reading CSV…",
+            Self::Import(_) => "Importing CSV…",
             Self::Connect(..) => "Connecting…",
             Self::Ask(_) => "Generating SQL…",
             Self::Sql(_) | Self::Reviewed(_) => "Running query…",
@@ -26,6 +31,8 @@ impl Request {
 }
 
 pub enum Reply {
+    Preview(Source, Plan),
+    Imported,
     Connected,
     Output(Output),
     Suggestion(Suggestion),
@@ -53,6 +60,14 @@ fn run(connection: &mut Option<(Engine, Session)>, request: Request) -> Result<R
     }
     let (engine, session) = connection.as_mut().context("No database connection")?;
     match request {
+        Request::Preview(source) => {
+            let plan = source.preview()?;
+            Ok(Reply::Preview(source, plan))
+        }
+        Request::Import(plan) => {
+            session.import(&plan)?;
+            Ok(Reply::Imported)
+        }
         Request::Ask(question) => {
             let schema = session.schema().context("Could not read database schema")?;
             Ok(Reply::Suggestion(ai::generate(

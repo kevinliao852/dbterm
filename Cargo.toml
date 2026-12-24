@@ -12,7 +12,9 @@ pedantic = "deny"
 
 [dependencies]
 anyhow = "1"
+bytes = "1"
 crossterm = "0.29"
+csv = "1.4"
 futures-util = "0.3"
 mysql = { version = "28.0.4", default-features = false, features = ["minimal-rust", "native-tls"] }
 native-tls = "0.2"

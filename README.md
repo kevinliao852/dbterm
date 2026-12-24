@@ -16,11 +16,8 @@ cargo run --locked
 1. Press **3** for SQLite.
 2. Press **Ctrl+U**, type `:memory:`, and press **Enter**.
 3. Press **N** to skip saving the connection.
-4. Type `SELECT 'Taipei' AS city, 6 * 7 AS answer` and press **Enter**.
-
-The table shows **Taipei** and **42**. DBTerm keeps the same connection until
-you quit. Temporary tables, open transactions, and in-memory databases survive
-between queries.
+4. Press **F2**, then **2** to preview the bookshop. Press **Enter** to import.
+5. Press **Enter** again to query the 10 customers.
 
 To build a release binary in the repository root, run `make build` and then
 `./dbterm`. To install it on your path, run `cargo install --locked --path .`.
@@ -50,18 +47,8 @@ saving unsupported URI options. Use `dbterm --config PATH` for a separate file.
 
 ## Keyboard controls
 
-| Keys | Action |
-| --- | --- |
-| **Enter** | Run SQL or request an AI suggestion |
-| **Ctrl+J** | Insert a newline |
-| **Ctrl+U** | Clear the current editor |
-| **Tab** | Switch between SQL and Ask AI |
-| **Page Up**, **Page Down** | Scroll result rows |
-| **Alt+Left**, **Alt+Right** or **Alt+H**, **Alt+L** | Scroll result columns |
-| **Alt+Up**, **Alt+Down** or **Alt+K**, **Alt+J** | Scroll generated SQL and its explanation |
-| **Ctrl+E** | Run the reviewed suggestion in Ask AI |
-| **Esc** | Return to engine selection while editing a URI, otherwise quit |
-| **Ctrl+C** | Quit from any screen |
+Press **F1** for shortcuts. In a workspace, press **F2** to explore the
+[example datasets](examples/) or import a local CSV.
 
 DBTerm resizes with your terminal or tmux pane. Below 28 columns or 11 rows,
 it waits for more space before accepting edits or running queries.
@@ -105,7 +92,7 @@ and warnings both fail the build. It then runs rustfmt, Clippy, the Rust
 tests, and a private tmux session.
 The [terminal replay](scripts/smoke.py) exercises SQLite, resize, query errors,
 saving and reopening a database, and a local Responses API fixture.
-The final two tests use real MySQL and PostgreSQL servers. The verification
+The integration tests use real MySQL and PostgreSQL servers. The verification
 project uses separate containers and random loopback ports. Compose stops
 the services on completion and retains the Cargo cache for subsequent runs.
 The audit needs network access on each run. No API key or existing database

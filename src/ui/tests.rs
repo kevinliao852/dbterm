@@ -421,3 +421,53 @@ fn long_generated_sql_can_be_reviewed_to_the_end_and_resized() {
     let (full, _) = render(&app, 120, 50);
     assert!(full.contains("SELECT id") && full.contains("FROM users"));
 }
+
+#[test]
+fn csv_review_moves_without_typing_and_esc_restores_the_workspace() -> anyhow::Result<()> {
+    use crate::{import::Source, worker::Reply};
+    use KeyCode::{Char, Enter, Esc, F};
+    let mut app = workspace(Workspace::default());
+    app.paste("SELECT 3");
+    press(&mut app, F(2));
+    assert!(!app.esc_quits());
+    press(&mut app, Char('i'));
+    for c in "hjklq.csv".chars() {
+        press(&mut app, Char(c));
+    }
+    let Some(Request::Preview(Source::File(path))) = press(&mut app, Enter) else {
+        panic!("Expected a preview before writing");
+    };
+    assert_eq!(path, "hjklq.csv");
+    let plan = crate::import::Plan::from_csv(
+        "hjklq",
+        "id,code,qty,memo,total\n1,007,4,,3.5\n2,008,9,hi,7.2",
+    )?;
+    app.receive(Ok(Reply::Preview(Source::File(path), plan)));
+    let first = render(&app, 28, 11).0;
+    assert!(
+        first.contains("007") && first.contains("Enter import"),
+        "{first}"
+    );
+    press(&mut app, Char('G'));
+    press(&mut app, Char('l'));
+    let last = render(&app, 28, 11).0;
+    assert!(last.contains("7.2") && !last.contains("id "), "{last}");
+    for c in "ggh".chars() {
+        press(&mut app, Char(c));
+    }
+    assert_eq!(render(&app, 28, 11).0, first);
+    for key in "jtcq".chars() {
+        press(&mut app, Char(key));
+    }
+    press(&mut app, Enter);
+    let review = render(&app, 80, 24).0;
+    let edited = review.lines().find(|row| row.contains("codeq")).unwrap();
+    assert!(edited.contains("Int"), "{review}");
+    press(&mut app, Esc);
+    assert!(render(&app, 80, 24).0.contains("hjklq.csv"));
+    press(&mut app, Esc);
+    press(&mut app, Char('q'));
+    assert!(app.esc_quits());
+    assert_eq!(submit_sql(&mut app), "SELECT 3");
+    Ok(())
+}

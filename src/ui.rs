@@ -1,4 +1,5 @@
 pub mod help;
+mod import;
 mod results;
 #[cfg(test)]
 mod tests;
@@ -168,31 +169,36 @@ fn connection_page(frame: &mut Frame, app: &App) {
         }
         Screen::Workspace(_) => unreachable!(),
     };
-    if let Some(error) = &app.error {
-        frame.render_widget(
-            Paragraph::new(error.as_str())
-                .red()
-                .wrap(Wrap { trim: true }),
-            status,
-        );
-    } else if let Some(message) = app.busy {
-        frame.render_widget(message.fg(ACCENT), status);
-    }
+    draw_status(frame, status, app, Wrap { trim: true });
     frame.render_widget(hints(help.width, actions), help);
+}
+
+fn draw_status(frame: &mut Frame, area: Rect, app: &App, wrap: Wrap) {
+    let message = if let Some(error) = &app.error {
+        Paragraph::new(error.as_str()).red().wrap(wrap)
+    } else if let Some(message) = app.busy {
+        Paragraph::new(message).fg(ACCENT)
+    } else {
+        return;
+    };
+    frame.render_widget(ratatui::widgets::Clear, area);
+    frame.render_widget(message, area);
+}
+
+fn menu_line(key: impl std::fmt::Display, label: Span<'_>, active: bool) -> Line<'_> {
+    let shortcut = choice(format!(" {key} "), active);
+    let marker = if active {
+        "  › ".fg(ACCENT)
+    } else {
+        "    ".into()
+    };
+    Line::from(vec![shortcut, marker, label.bold()])
 }
 
 fn engine_choices(frame: &mut Frame, fields: Rect, app: &App) {
     for ((i, engine), area) in Engine::ALL.into_iter().enumerate().zip(fields.rows()) {
-        let active = engine == app.engine;
-        let mut line = Line::from(vec![
-            choice(format!(" {} ", i + 1), active),
-            if active {
-                "  › ".fg(ACCENT)
-            } else {
-                "    ".into()
-            },
-            format!("{:<12}", engine.label()).bold(),
-        ]);
+        let label = format!("{:<12}", engine.label());
+        let mut line = menu_line(i + 1, label.into(), engine == app.engine);
         if app.saved.contains_key(&engine) {
             line.push_span("saved".green());
         } else if area.width >= 40 {
@@ -249,6 +255,9 @@ pub fn preview_limit(size: Size, workspace: &Workspace) -> u16 {
 }
 
 fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
+    if let Some(overlay) = &workspace.overlay {
+        return import::draw(frame, app, overlay);
+    }
     let ([tabs, review, table, input, help], lines) = layout(frame.area(), workspace);
     let ai = workspace.tab == Tab::Ai;
     let completion = workspace.completion(app.engine);
@@ -331,8 +340,14 @@ fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
     if !review.is_empty() {
         keys.insert(0, ("Ctrl+E", "execute"));
     }
+    let import = if help.width >= 34 {
+        "import CSV"
+    } else {
+        "CSV"
+    };
     keys.extend([
         ("F1", "help"),
+        ("F2", import),
         ("Ctrl+J", "newline"),
         ("Ctrl+U", "clear"),
         ("Ctrl+W", "cut word"),

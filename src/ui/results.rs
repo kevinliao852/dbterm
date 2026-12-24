@@ -139,7 +139,7 @@ fn row_count(n: u64) -> String {
     }
 }
 
-fn cell(value: &str, width: usize) -> String {
+pub(super) fn cell(value: &str, width: usize) -> String {
     let mut visible = String::new();
     let mut used = 0;
     let mut last = 0;

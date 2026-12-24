@@ -52,10 +52,53 @@ const SHORTCUTS: Columns = [
         ("Y/N", "Save or skip"),
         ("Esc", "Back from URI editor"),
         ("", "Session"),
-        ("F1", "Toggle keyboard help"),
+        ("F1, F2", "Help, import CSV"),
         ("Ctrl+L", "Redraw screen"),
         ("Esc", "Quit from workspace"),
         ("Ctrl+C", "Quit from any screen"),
+    ],
+];
+
+const IMPORT: Columns = [
+    &[
+        ("", "Import CSV"),
+        ("1/2/3", "Preview dataset"),
+        ("i", "Enter a file path"),
+        ("Tab", "Complete path"),
+        ("Enter", "Preview file"),
+        ("CSV", "UTF-8 with header"),
+        ("Limit", "16 MiB, 256 columns"),
+        ("", "Review"),
+        ("j/k, ↓/↑", "Move by column"),
+        ("gg/G", "First/last column"),
+        ("Ctrl+U/D", "Half page up/down"),
+        ("Ctrl+B/F", "Page up/down"),
+        ("h/l, ←/→", "Previous/next sample"),
+        ("0/$", "First/last sample"),
+        ("Tab/Shift+Tab", "Next/previous table"),
+        ("r", "Rename target table"),
+        ("Enter", "Import all tables"),
+        ("Esc", "Back one step"),
+        ("q", "Close outside editors"),
+    ],
+    &[
+        ("", "Local CSV schema"),
+        ("c", "Rename column"),
+        ("t", "Cycle Int, Real, Text"),
+        ("n", "Toggle nullable (?)"),
+        ("p", "Set/clear integer key"),
+        ("a", "Switch create/append"),
+        ("Create", "New tables only"),
+        ("Append", "Match column names"),
+        ("MySQL append", "Requires InnoDB"),
+        ("Empty field", "Imports as NULL"),
+        ("", "Edit a path or name"),
+        ("Ctrl+U", "Clear input"),
+        ("Ctrl+W", "Cut word"),
+        ("Ctrl+Y", "Paste last cut"),
+        ("Alt+B/F", "Move by word"),
+        ("Enter", "Accept"),
+        ("Esc", "Cancel"),
     ],
 ];
 
@@ -118,6 +161,7 @@ pub fn print() {
     for (title, columns) in [
         ("Keyboard shortcuts", SHORTCUTS),
         ("\nInside F1 help", NAVIGATION),
+        ("\nInside F2 import", IMPORT),
     ] {
         println!("{title}");
         for row in lines(columns, 76) {
@@ -126,16 +170,20 @@ pub fn print() {
     }
 }
 
-fn layout(area: Rect) -> (Rect, Block<'static>, Vec<Line<'static>>) {
+fn layout(area: Rect, importing: bool) -> (Rect, Block<'static>, Vec<Line<'static>>) {
     let area = area.centered_horizontally(Length(104));
     let block = panel(" Keyboard shortcuts ".fg(ACCENT).bold().into(), BORDER);
-    let rows = lines(SHORTCUTS, usize::from(block.inner(area).width));
+    let rows = lines(
+        if importing { IMPORT } else { SHORTCUTS },
+        usize::from(block.inner(area).width),
+    );
     let area = area.centered_vertically(Length(saturating_u16(rows.len() + 2)));
     (area, block, rows)
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct Help {
+    importing: bool,
     row: usize,
     column: usize,
     top: usize,
@@ -143,6 +191,13 @@ pub struct Help {
 }
 
 impl Help {
+    pub fn new(importing: bool) -> Self {
+        Self {
+            importing,
+            ..Self::default()
+        }
+    }
+
     fn fit(&mut self, rows: &[Line], height: usize) {
         self.row = self.row.min(rows.len() - 1);
         self.top = self.top.clamp(
@@ -167,7 +222,7 @@ impl Help {
         const CTRL: KeyModifiers = KeyModifiers::CONTROL;
         const NONE: KeyModifiers = KeyModifiers::NONE;
 
-        let (area, block, rows) = layout(size.into());
+        let (area, block, rows) = layout(size.into(), self.importing);
         let height = usize::from(block.inner(area).height);
         self.fit(&rows, height);
         let end = rows[self.row].width().saturating_sub(1);
@@ -247,7 +302,7 @@ fn word(rows: &[Line], cursor: (usize, usize), motion: char) -> (usize, usize) {
 }
 
 pub fn draw(frame: &mut Frame, mut help: Help) {
-    let (area, block, rows) = layout(frame.area());
+    let (area, block, rows) = layout(frame.area(), help.importing);
     let inner = block.inner(area);
     let height = usize::from(inner.height);
     help.fit(&rows, height);
