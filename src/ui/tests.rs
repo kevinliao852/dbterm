@@ -49,6 +49,64 @@ fn submit_sql(app: &mut App) -> String {
 }
 
 #[test]
+fn shortcut_help_preserves_the_query_and_cursor() {
+    let mut app = workspace(Workspace::default());
+    app.paste("SELECT ?");
+    press(&mut app, KeyCode::Left);
+    let (before, cursor) = render(&app, 28, 11);
+    assert!(before.contains("F1 help"), "{before}");
+
+    press(&mut app, KeyCode::F(1));
+    let (wide, _) = render(&app, 80, 24);
+    assert!(wide.contains("Ctrl+W") && wide.contains("Ctrl+C"), "{wide}");
+    let (help, _) = render(&app, 28, 11);
+    assert!(help.contains("Ctrl+W") && help.contains("Esc"), "{help}");
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    press(&mut app, KeyCode::Backspace);
+    app.paste("ignored");
+    press(&mut app, KeyCode::End);
+    let (last, _) = render(&app, 28, 11);
+    assert!(
+        last.contains("Ctrl+C") && !last.contains("Ctrl+W"),
+        "{last}"
+    );
+    press(&mut app, KeyCode::Esc);
+
+    let (after, screen) = render(&app, 28, 11);
+    assert_eq!(before, after);
+    assert_eq!(cursor.cursor_position(), screen.cursor_position());
+    assert_eq!(submit_sql(&mut app), "SELECT ?");
+}
+
+#[test]
+fn only_text_changes_invalidate_reviewed_sql() {
+    let mut app = workspace(Workspace {
+        tab: Tab::Ai,
+        question: Editor::new("First name?"),
+        suggestion: Some(Suggestion {
+            sql: "SELECT name FROM users".into(),
+            explanation: "User names".into(),
+        }),
+        ..Workspace::default()
+    });
+    let ctrl = |app: &mut App, c| {
+        app.key(
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL),
+            Size::new(80, 24),
+            Path::new(""),
+        )
+    };
+    for key in ['d', 'b', 'f', 'y'] {
+        assert!(ctrl(&mut app, key).is_none());
+    }
+    assert!(render(&app, 80, 24).0.contains("SELECT name FROM users"));
+    ctrl(&mut app, 'w');
+    assert!(!render(&app, 80, 24).0.contains("SELECT name FROM users"));
+    assert!(ctrl(&mut app, 'e').is_none());
+    assert!(app.error.unwrap().contains("Generate SQL before executing"));
+}
+
+#[test]
 fn complete_a_keyword_after_visiting_ask_ai() {
     let mut app = workspace(Workspace::default());
     let (empty, _) = render(&app, 28, 11);

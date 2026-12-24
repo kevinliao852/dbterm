@@ -1,4 +1,4 @@
-.PHONY: build dev clean audit check smoke verify integration verify-container
+.PHONY: build dev clean audit check test-shortcuts smoke verify integration verify-container
 
 # Let rustup read rust-toolchain.toml even when the shell sets a default.
 unexport RUSTUP_TOOLCHAIN
@@ -23,14 +23,16 @@ check:
 	cargo clippy --locked --all-targets -- -D warnings
 	cargo test --locked
 
-smoke:
-	cargo build --locked
+test-shortcuts:
+	cargo test --locked --test shortcuts -- --ignored --nocapture
+
+smoke: test-shortcuts
 	python3 scripts/smoke.py "$(TARGET)/debug/dbterm"
 
 verify: audit check smoke
 
 integration:
-	cargo test --locked -- --ignored
+	cargo test --locked --bin dbterm -- --ignored
 
 verify-container:
 	MYSQL_PORT=0 POSTGRES_PORT=0 docker compose -p dbterm-verify --profile verify up --build --attach verify --exit-code-from verify

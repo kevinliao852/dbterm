@@ -155,6 +155,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ctrl_w_removes_the_previous_field_and_trailing_spaces() {
+        let mut editor = Editor::new("SELECT u.姓_名,  2");
+        editor.edit(KeyCode::Left.into());
+        assert!(editor.edit(KeyEvent::new(KeyCode::Char('w'), KeyModifiers::CONTROL)));
+        assert_eq!(editor.text(), "SELECT 2");
+        assert_eq!(editor.cursor(), "SELECT ".len());
+    }
+
+    #[test]
     fn moves_and_deletes_whole_graphemes_between_lines() {
         let mut editor = Editor::new("評分\na\u{301}🧑‍💻");
         for key in [
