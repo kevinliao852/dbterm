@@ -19,6 +19,7 @@ use crate::{
 pub struct App {
     pub engine: Engine,
     pub screen: Screen,
+    pub help: Option<ui::help::Help>,
     pub busy: Option<&'static str>,
     pub error: Option<String>,
     pub saved: Connections,
@@ -59,6 +60,7 @@ impl Default for App {
         Self {
             engine: Engine::ALL[0],
             screen: Screen::Choose,
+            help: None,
             busy: None,
             error: None,
             saved: Connections::new(),
@@ -68,6 +70,14 @@ impl Default for App {
 
 impl App {
     pub fn key(&mut self, key: KeyEvent, size: Size, path: &Path) -> Option<Request> {
+        if key.code == KeyCode::F(1) && key.modifiers.is_empty() {
+            self.help = self.help.is_none().then(ui::help::Help::default);
+            return None;
+        }
+        if let Some(help) = self.help {
+            self.help = help.key(key, size);
+            return None;
+        }
         if self.busy.is_some() {
             return None;
         }
@@ -166,7 +176,7 @@ impl App {
     }
 
     pub fn paste(&mut self, text: &str) {
-        if self.busy.is_some() {
+        if self.busy.is_some() || self.help.is_some() {
             return;
         }
         let text = text.replace("\r\n", "\n").replace('\r', "\n");

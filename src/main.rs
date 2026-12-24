@@ -37,8 +37,9 @@ fn main() -> Result<()> {
         }
         [option] if option == "--help" || option == "-h" => {
             println!(
-                "Usage: dbterm [--config PATH]\n\nConnect to MySQL, PostgreSQL, or SQLite.\nDefault connection templates: ~/.dbterm/config.yaml"
+                "Usage: dbterm [--config PATH]\n\nConnect to MySQL, PostgreSQL, or SQLite.\nDefault connection templates: ~/.dbterm/config.yaml\n"
             );
+            ui::help::print();
             return Ok(());
         }
         _ => bail!("Usage: dbterm [--config PATH]"),
@@ -94,9 +95,16 @@ fn run(terminal: &mut ratatui::DefaultTerminal, path: &Path, mut log: Option<Fil
             }
         }
         match event::read()? {
-            Event::Key(key) if key.kind != KeyEventKind::Release => {
+            Event::Key(key) if key.kind == KeyEventKind::Release => continue,
+            Event::Key(key)
+                if key.code == KeyCode::Char('l') && key.modifiers == KeyModifiers::CONTROL =>
+            {
+                terminal.clear()?;
+            }
+            Event::Key(key) => {
                 if (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
                     || (key.code == KeyCode::Esc
+                        && app.help.is_none()
                         && (!matches!(app.screen, Screen::Connect(_)) || app.busy.is_some()))
                 {
                     return Ok(());

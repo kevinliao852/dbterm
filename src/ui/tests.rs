@@ -49,6 +49,145 @@ fn submit_sql(app: &mut App) -> String {
 }
 
 #[test]
+fn shortcut_help_preserves_the_query_and_cursor() {
+    let mut app = workspace(Workspace::default());
+    app.paste("SELECT ?");
+    press(&mut app, KeyCode::Left);
+    let (before, cursor) = render(&app, 28, 11);
+    assert!(before.contains("F1 help"), "{before}");
+
+    press(&mut app, KeyCode::F(1));
+    let (wide, _) = render(&app, 80, 24);
+    assert!(wide.contains("Ctrl+W") && wide.contains("Ctrl+C"), "{wide}");
+    let (help, _) = render(&app, 28, 11);
+    assert!(
+        help.contains("Ctrl+W") && help.contains("Esc/q close") && help.contains("hjkl move"),
+        "{help}"
+    );
+    assert!(press(&mut app, KeyCode::Enter).is_none());
+    press(&mut app, KeyCode::Backspace);
+    app.paste("ignored");
+    press(&mut app, KeyCode::End);
+    let (last, _) = render(&app, 28, 11);
+    assert!(
+        last.contains("Ctrl+C") && !last.contains("Ctrl+W"),
+        "{last}"
+    );
+    press(&mut app, KeyCode::Esc);
+
+    let (after, screen) = render(&app, 28, 11);
+    assert_eq!(before, after);
+    assert_eq!(cursor.cursor_position(), screen.cursor_position());
+    assert_eq!(submit_sql(&mut app), "SELECT ?");
+}
+
+#[test]
+fn vim_motions_move_the_help_cursor_even_when_the_whole_page_fits() {
+    use KeyCode::Char;
+    let mut app = App::default();
+    let size = Size::new(80, 24);
+    app.key(KeyCode::F(1).into(), size, Path::new(""));
+    let (page, screen) = render(&app, size.width, size.height);
+    assert!(page.contains("Ctrl+W") && page.contains("Ctrl+C"), "{page}");
+    assert!(screen.cursor_visible(), "Help needs a reading cursor");
+    for (key, expected) in [
+        ('l', "dit text"),
+        ('j', "trl+W"),
+        ('h', "Ctrl+W"),
+        ('k', "Edit text"),
+        ('w', "text"),
+        ('e', "t "),
+        ('b', "text"),
+        ('0', "Edit text"),
+        ('j', "Ctrl+W"),
+        ('w', "+W"),
+        ('w', "W "),
+        ('$', "I "),
+        ('w', "Alt+Backspace"),
+        ('b', "AI "),
+        ('^', "Ctrl+W"),
+    ] {
+        app.key(Char(key).into(), size, Path::new(""));
+        let (page, screen) = render(&app, size.width, size.height);
+        let cursor = screen.cursor_position();
+        let line = page.lines().nth(usize::from(cursor.y)).unwrap();
+        let text: String = line.chars().skip(usize::from(cursor.x)).collect();
+        assert!(text.starts_with(expected), "{key} at {cursor:?}: {line}");
+    }
+}
+
+#[test]
+fn help_scrolls_by_line_half_page_and_page_without_editing_sql() {
+    let mut app = workspace(Workspace::default());
+    app.paste("SELECT ?");
+    press(&mut app, KeyCode::Left);
+    let size = Size::new(56, 12);
+    let key = |app: &mut App, event| {
+        assert!(app.key(event, size, Path::new("")).is_none());
+        render(app, size.width, size.height).0
+    };
+    let ctrl = |c| KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL);
+    let top = key(&mut app, KeyCode::F(1).into());
+    for (down, up, rows) in [('e', 'y', 1), ('d', 'u', 5), ('f', 'b', 9)] {
+        let page = key(&mut app, ctrl(down));
+        assert_eq!(page.lines().nth(1), top.lines().nth(1 + rows), "{page}");
+        assert_eq!(key(&mut app, ctrl(up)), top);
+    }
+    let end = key(&mut app, KeyCode::Char('G').into());
+    assert!(end.contains("Quit from any screen"), "{end}");
+    assert_eq!(key(&mut app, KeyCode::Char('g').into()), end);
+    assert_eq!(key(&mut app, KeyCode::Char('g').into()), top);
+    key(&mut app, KeyCode::Char('q').into());
+    app.paste("1");
+    assert_eq!(submit_sql(&mut app), "SELECT 1?");
+}
+
+#[test]
+fn help_cursor_tracks_the_visible_lines_on_a_small_screen() {
+    let mut app = App::default();
+    press(&mut app, KeyCode::F(1));
+    for (key, y) in [('M', 5), ('H', 1), ('L', 9), ('j', 9)] {
+        press(&mut app, KeyCode::Char(key));
+        let (page, screen) = render(&app, 28, 11);
+        assert_eq!(screen.cursor_position().y, y, "{key}\n{page}");
+        assert_eq!(page.contains("Edit text"), key != 'j', "{key}\n{page}");
+    }
+    press(&mut app, KeyCode::Char('G'));
+    let (page, wide) = render(&app, 80, 24);
+    assert!(wide.cursor_visible());
+    let row = usize::from(wide.cursor_position().y);
+    assert!(page.lines().nth(row).unwrap().contains("Ctrl+C"), "{page}");
+}
+
+#[test]
+fn only_text_changes_invalidate_reviewed_sql() {
+    let mut app = workspace(Workspace {
+        tab: Tab::Ai,
+        question: Editor::new("First name?"),
+        suggestion: Some(Suggestion {
+            sql: "SELECT name FROM users".into(),
+            explanation: "User names".into(),
+        }),
+        ..Workspace::default()
+    });
+    let ctrl = |app: &mut App, c| {
+        app.key(
+            KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL),
+            Size::new(80, 24),
+            Path::new(""),
+        )
+    };
+    for key in ['d', 'b', 'f', 'y'] {
+        assert!(ctrl(&mut app, key).is_none());
+    }
+    assert!(render(&app, 80, 24).0.contains("SELECT name FROM users"));
+    ctrl(&mut app, 'w');
+    assert!(!render(&app, 80, 24).0.contains("SELECT name FROM users"));
+    assert!(ctrl(&mut app, 'e').is_none());
+    assert!(app.error.unwrap().contains("Generate SQL before executing"));
+}
+
+#[test]
 fn complete_a_keyword_after_visiting_ask_ai() {
     let mut app = workspace(Workspace::default());
     let (empty, _) = render(&app, 28, 11);

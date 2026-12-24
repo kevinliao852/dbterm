@@ -1,3 +1,4 @@
+pub mod help;
 mod results;
 #[cfg(test)]
 mod tests;
@@ -46,6 +47,9 @@ pub fn draw(frame: &mut Frame, app: &App) {
         frame.render_widget(Paragraph::new(message).centered(), area);
         return;
     }
+    if let Some(help) = app.help {
+        return help::draw(frame, help);
+    }
     match &app.screen {
         Screen::Workspace(workspace) => workspace_page(frame, app, workspace),
         _ => connection_page(frame, app),
@@ -93,7 +97,8 @@ fn connection_page(frame: &mut Frame, app: &App) {
         56
     };
     let card = frame.area().centered(Length(width), Length(12));
-    let block = panel(" DBTerm ".fg(ACCENT).bold().into(), BORDER);
+    let block = panel(" DBTerm ".fg(ACCENT).bold().into(), BORDER)
+        .title(Line::from(vec![" F1 ".fg(ACCENT).bold(), "help ".into()]).right_aligned());
     let inner = block.inner(card);
     frame.render_widget(block, card);
 
@@ -326,6 +331,12 @@ fn workspace_page(frame: &mut Frame, app: &App, workspace: &Workspace) {
     if !review.is_empty() {
         keys.insert(0, ("Ctrl+E", "execute"));
     }
-    keys.extend([("Ctrl+J", "newline"), ("Ctrl+U", "clear"), ("Esc", "quit")]);
+    keys.extend([
+        ("F1", "help"),
+        ("Ctrl+J", "newline"),
+        ("Ctrl+U", "clear"),
+        ("Ctrl+W", "cut word"),
+        ("Esc", "quit"),
+    ]);
     frame.render_widget(hints(help.width, &keys), help);
 }
