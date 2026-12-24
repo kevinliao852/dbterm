@@ -1,8 +1,8 @@
-use ratatui::{Frame, layout::Rect, style::Stylize};
+use ratatui::{Frame, layout::Rect, style::Stylize, text::Line};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-use super::saturating_u16;
+use super::{completion_color, saturating_u16};
 use crate::editor::Editor;
 
 pub(super) fn wrap(text: &str, width: u16) -> Vec<(usize, &str)> {
@@ -28,7 +28,13 @@ pub(super) fn wrap(text: &str, width: u16) -> Vec<(usize, &str)> {
     lines
 }
 
-pub(super) fn editor(frame: &mut Frame, area: Rect, editor: &Editor, placeholder: &str) {
+pub(super) fn editor(
+    frame: &mut Frame,
+    area: Rect,
+    editor: &Editor,
+    placeholder: &str,
+    suffix: Option<&str>,
+) {
     if area.is_empty() {
         return;
     }
@@ -49,7 +55,7 @@ pub(super) fn editor(frame: &mut Frame, area: Rect, editor: &Editor, placeholder
         frame.set_cursor_position((area.x, area.y));
         return;
     }
-    if area.height == 1 {
+    let lines = if area.height == 1 {
         let mut start = caret;
         let mut col = 0;
         for (index, g) in text[..caret].grapheme_indices(true).rev() {
@@ -60,16 +66,30 @@ pub(super) fn editor(frame: &mut Frame, area: Rect, editor: &Editor, placeholder
             start = index;
             col += width;
         }
-        frame.render_widget(text[start..].lines().next().unwrap_or_default(), area);
-        frame.set_cursor_position((area.x + saturating_u16(col), area.y));
-        return;
-    }
-    let lines = wrap(text, area.width - 1);
+        vec![(start, text[start..].lines().next().unwrap_or_default())]
+    } else {
+        wrap(text, area.width - 1)
+    };
     let row = lines.partition_point(|(start, _)| *start <= caret) - 1;
     let col = text[lines[row].0..caret].width();
     let top = (row + 1).saturating_sub(area.height as usize);
-    for ((_, line), rect) in lines.into_iter().skip(top).zip(area.rows()) {
-        frame.render_widget(line, rect);
+    for ((i, (start, line)), rect) in lines.into_iter().enumerate().skip(top).zip(area.rows()) {
+        if i == row
+            && let Some(suffix) = suffix
+            && line.width() + suffix.len() <= usize::from(area.width)
+        {
+            let (left, right) = line.split_at(caret - start);
+            frame.render_widget(
+                Line::from(vec![
+                    left.into(),
+                    suffix.fg(completion_color()).italic(),
+                    right.into(),
+                ]),
+                rect,
+            );
+        } else {
+            frame.render_widget(line, rect);
+        }
     }
     frame.set_cursor_position((
         area.x + saturating_u16(col),

@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use sqlparser::dialect::{Dialect, MySqlDialect, PostgreSqlDialect, SQLiteDialect};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -25,6 +26,14 @@ impl Engine {
             Self::MySql => "mysql",
             Self::Postgres => "postgres",
             Self::Sqlite => "sqlite",
+        }
+    }
+
+    pub fn parser_dialect(self) -> &'static dyn Dialect {
+        match self {
+            Self::MySql => &MySqlDialect {},
+            Self::Postgres => &PostgreSqlDialect {},
+            Self::Sqlite => &SQLiteDialect {},
         }
     }
 
