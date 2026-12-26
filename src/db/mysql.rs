@@ -7,7 +7,11 @@ use ::mysql::{
 use anyhow::{Context, Result, bail, ensure};
 use url::Url;
 
-use super::{CONNECT_TIMEOUT, Output, Table, hex};
+use super::{CONNECT_TIMEOUT, Output, Table, hex, import::targets, quote};
+use crate::{
+    import::{Mode, Plan},
+    model::Engine,
+};
 
 pub(super) fn connect(uri: &str) -> Result<Conn> {
     let opts = options(uri)?;
@@ -80,6 +84,83 @@ pub(super) fn query_read_only(db: &mut Conn, sql: &str) -> Result<Output> {
     let mut tx = db.start_transaction(opts)?;
     let result = query(&mut tx, sql);
     tx.rollback()?;
+    result
+}
+
+pub(super) fn import(db: &mut Conn, plan: &Plan) -> Result<()> {
+    let (autocommit, read_only, id): (bool, bool, String) = db
+        .query_first("SELECT @@autocommit, @@transaction_read_only, REPLACE(UUID(), '-', '')")?
+        .context("Cannot read MySQL transaction settings")?;
+    ensure!(autocommit, "Enable autocommit before importing");
+    ensure!(!read_only, "Cannot import into a read-only MySQL session");
+    // START TRANSACTION and CREATE TABLE both commit any open transaction.
+    // MySQL rejects SET TRANSACTION while one is active.
+    db.query_drop("SET TRANSACTION READ WRITE")
+        .context("Finish the current transaction before importing")?;
+
+    let staging = (plan.mode == Mode::Create).then_some(id.as_str());
+    let targets: Vec<_> = targets(plan, Engine::MySql, staging).collect();
+    let mut created = Vec::new();
+    let mut result = (|| {
+        let mut renames = Vec::new();
+        for target in &targets {
+            if let Some(sql) = &target.create {
+                let dest = quote(Engine::MySql, &target.table.name);
+                match db.query_drop(format!("SHOW CREATE TABLE {dest}")) {
+                    Err(Error::MySqlError(e)) if e.code == 1146 => {}
+                    Err(e) => return Err(e.into()),
+                    Ok(()) => bail!("Table {dest} already exists"),
+                }
+                db.query_drop(sql)?;
+                created.push(&target.name);
+                renames.push(format!("{} TO {dest}", target.name));
+            }
+        }
+        let mut tx = db.start_transaction(TxOpts::default())?;
+        for target in &targets {
+            if plan.mode == Mode::Append {
+                // SELECT holds a metadata lock. SHOW CREATE sees temporary tables that
+                // can shadow transactional tables in information_schema.
+                tx.query_drop(format!("SELECT 1 FROM {} LIMIT 0", target.name))?;
+                let row: ::mysql::Row = tx
+                    .query_first(format!("SHOW CREATE TABLE {}", target.name))?
+                    .context("Missing MySQL table definition")?;
+                let ddl: String = row.get_opt(1).context("Missing MySQL table definition")??;
+                ensure!(
+                    ddl.rsplit_once("\n) ENGINE=")
+                        .is_some_and(|(_, engine)| engine.starts_with("InnoDB ")),
+                    "Append requires an InnoDB table"
+                );
+            }
+            let insert = tx.prep(&target.insert)?;
+            for (i, row) in target.table.reader().records().enumerate() {
+                let row = row?;
+                let values: Vec<Value> = row
+                    .iter()
+                    .map(|s| Value::from((!s.is_empty()).then_some(s)))
+                    .collect();
+                tx.exec_drop(&insert, values)
+                    .with_context(|| target.row_error(i))?;
+                ensure!(
+                    tx.warnings() == 0 && tx.affected_rows() == 1,
+                    "{} caused a MySQL warning or was skipped",
+                    target.row_error(i)
+                );
+            }
+        }
+        tx.commit()?;
+        if !renames.is_empty() {
+            db.query_drop(format!("RENAME TABLE {}", renames.join(", ")))?;
+        }
+        Ok(())
+    })();
+    if result.is_err() {
+        for name in created.into_iter().rev() {
+            if let Err(error) = db.query_drop(format!("DROP TABLE {name}")) {
+                result = result.context(format!("Could not remove staging table {name}: {error}"));
+            }
+        }
+    }
     result
 }
 

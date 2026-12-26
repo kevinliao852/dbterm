@@ -1,0 +1,21 @@
+order_id,customer_id,ordered_at,status,channel,coupon_code,shipping_cents
+5001,1001,2025-01-02 17:31:35,completed,in_store,,0
+5002,1002,2025-01-08 18:49:53,returned,online,,495
+5003,1003,2025-01-14 18:13:27,completed,online,READ10,0
+5004,1004,2025-01-20 18:28:28,completed,in_store,,0
+5005,1005,2025-01-26 11:26:28,completed,online,,0
+5006,1006,2025-04-02 13:44:40,completed,online,,0
+5007,1002,2025-04-08 17:22:06,completed,in_store,READ10,0
+5008,1007,2025-04-14 15:16:30,completed,online,,0
+5009,1003,2025-04-20 14:45:24,completed,online,,495
+5010,1001,2025-04-26 17:01:56,completed,in_store,,0
+5011,1006,2025-07-02 16:30:23,returned,online,,495
+5012,1004,2025-07-08 15:10:59,completed,online,READ10,0
+5013,1007,2025-07-14 08:57:46,completed,in_store,,0
+5014,1001,2025-07-20 06:49:03,completed,online,,0
+5015,1005,2025-07-26 13:33:53,completed,online,READ10,0
+5016,1003,2025-10-02 12:27:48,completed,in_store,,0
+5017,1009,2025-10-08 16:01:10,completed,online,,0
+5018,1004,2025-10-14 23:37:54,cancelled,online,,495
+5019,1005,2025-10-20 12:59:59,completed,in_store,,0
+5020,1001,2025-10-26 16:06:46,completed,online,,0

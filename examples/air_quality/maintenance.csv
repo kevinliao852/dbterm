@@ -1,0 +1,4 @@
+event_id,site_id,started_at,ended_at,instrument,reason
+1,2,2025-03-10 09:00:00,2025-03-10 11:00:00,pm25,Filter change
+2,5,2025-03-10 12:00:00,2025-03-10 13:00:00,no2_ppb,Zero adjustment
+3,8,2025-03-10 15:00:00,2025-03-10 18:00:00,pm25,Flow check

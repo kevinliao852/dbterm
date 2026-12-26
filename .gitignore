@@ -5,6 +5,11 @@
 *.db-journal
 *.db-shm
 *.db-wal
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/examples/**/*.sql
 /.vscode/
 /.idea/
 /config.yaml

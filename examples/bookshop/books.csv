@@ -1,0 +1,13 @@
+book_id,title,author,genre,published_on,list_price_cents
+101,The Orchard in Winter,Leah Barrett,Fiction,2021-04-12,2100
+103,A Stranger's Library,Joanna Lê,Fiction,2018-02-05,1799
+104,"Lemon, Salt and Other Inheritances",Nora Ruiz,Fiction,2018-02-12,2000
+105,Old Ferry Road,Leah Barrett,Fiction,2022-07-07,2095
+118,River Valley Bakers' Handbook,Kit Owens,Cooking,2020-04-24,2599
+119,"Beans, Broths and Greens",Amaya Cruz,Cooking,2021-09-14,2600
+135,"The Moose Who Said ""Maybe""",Gene Stone,Children,2018-06-13,1695
+137,Pockets Full of Pebbles,Mei Lin,Children,2018-08-10,899
+141,SQL for the School Library,Maya Hu,Technology,2018-02-27,3199
+142,Reading the Rust Compiler,Ivan Morel,Technology,2019-07-27,2900
+146,Inside a Terminal,Sana Jones,Technology,2017-12-10,2799
+148,The Database Clinic,Maya Hu,Technology,2025-03-04,2999

@@ -3,6 +3,7 @@ mod app;
 mod config;
 mod db;
 mod editor;
+mod import;
 mod model;
 mod ui;
 mod worker;
@@ -17,7 +18,7 @@ use std::{
 };
 
 use anyhow::{Context, Result, bail};
-use app::{App, Screen};
+use app::App;
 use crossterm::{
     event::{
         self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind,
@@ -103,9 +104,7 @@ fn run(terminal: &mut ratatui::DefaultTerminal, path: &Path, mut log: Option<Fil
             }
             Event::Key(key) => {
                 if (key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL))
-                    || (key.code == KeyCode::Esc
-                        && app.help.is_none()
-                        && (!matches!(app.screen, Screen::Connect(_)) || app.busy.is_some()))
+                    || (key.code == KeyCode::Esc && app.esc_quits())
                 {
                     return Ok(());
                 }

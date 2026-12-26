@@ -1,12 +1,18 @@
 use std::pin::pin;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+use bytes::BytesMut;
 use futures_util::TryStreamExt;
 use postgres_native_tls::MakeTlsConnector;
 use tokio::runtime::{Builder, Runtime};
-use tokio_postgres::{Client, Config, SimpleQueryMessage, error::SqlState};
+use tokio_postgres::{
+    Client, Config, SimpleQueryMessage,
+    error::SqlState,
+    types::{Format, IsNull, ToSql, Type, to_sql_checked},
+};
 
-use super::{CONNECT_TIMEOUT, Output, Table};
+use super::{CONNECT_TIMEOUT, Output, Table, import::targets};
+use crate::{import::Plan, model::Engine};
 
 pub struct Session {
     runtime: Runtime,
@@ -32,17 +38,7 @@ impl Session {
 
     pub(super) fn query_read_only(&mut self, sql: &str) -> Result<Output> {
         self.runtime.block_on(async {
-            // PostgreSQL accepts nested BEGIN but ROLLBACK would discard the user's work.
-            match self.client.batch_execute("SAVEPOINT dbterm_probe").await {
-                Ok(()) => {
-                    self.client
-                        .batch_execute("RELEASE SAVEPOINT dbterm_probe")
-                        .await?;
-                    bail!("Finish the current transaction before running generated SQL");
-                }
-                Err(e) if e.code() == Some(&SqlState::NO_ACTIVE_SQL_TRANSACTION) => {}
-                Err(e) => return Err(e.into()),
-            }
+            require_idle(&self.client).await?;
             let tx = self
                 .client
                 .build_transaction()
@@ -54,6 +50,80 @@ impl Session {
             result
         })
     }
+
+    pub(super) fn import(&mut self, plan: &Plan) -> Result<()> {
+        self.runtime.block_on(async {
+            require_idle(&self.client).await?;
+            let tx = self.client.transaction().await?;
+            for target in targets(plan, Engine::Postgres, None) {
+                if let Some(sql) = &target.create {
+                    let exists: bool = tx
+                        .query_one(
+                            "SELECT pg_catalog.to_regclass($1) IS NOT NULL",
+                            &[&target.name],
+                        )
+                        .await?
+                        .get(0);
+                    ensure!(!exists, "Table {} already exists", target.name);
+                    tx.batch_execute(sql).await?;
+                }
+                let insert = tx.prepare(&target.insert).await?;
+                for (i, row) in target.table.reader().records().enumerate() {
+                    let row = row?;
+                    let fields = (0..row.len()).map(|j| Field(&row[j]));
+                    let count = tx
+                        .execute_raw(&insert, fields)
+                        .await
+                        .with_context(|| target.row_error(i))?;
+                    ensure!(count == 1, "{} was skipped", target.row_error(i));
+                }
+            }
+            tx.commit().await?;
+            Ok(())
+        })
+    }
+}
+
+async fn require_idle(client: &Client) -> Result<()> {
+    // PostgreSQL accepts nested BEGIN but ROLLBACK would discard the user's work.
+    match client.batch_execute("SAVEPOINT dbterm_probe").await {
+        Ok(()) => {
+            client
+                .batch_execute("RELEASE SAVEPOINT dbterm_probe")
+                .await?;
+            bail!("Finish the current transaction first");
+        }
+        Err(e) if e.code() == Some(&SqlState::NO_ACTIVE_SQL_TRANSACTION) => Ok(()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+// Let PostgreSQL parse each bound field according to the destination column type.
+#[derive(Debug)]
+struct Field<'a>(&'a str);
+
+impl ToSql for Field<'_> {
+    fn accepts(_: &Type) -> bool {
+        true
+    }
+
+    fn encode_format(&self, _: &Type) -> Format {
+        Format::Text
+    }
+
+    fn to_sql(
+        &self,
+        _: &Type,
+        out: &mut BytesMut,
+    ) -> Result<IsNull, Box<dyn std::error::Error + Sync + Send>> {
+        if self.0.is_empty() {
+            return Ok(IsNull::Yes);
+        }
+        out.extend_from_slice(self.0.as_bytes());
+        Ok(IsNull::No)
+    }
+
+    to_sql_checked!();
 }
 
 async fn query(client: &Client, sql: &str) -> Result<Output> {
